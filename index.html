@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>슬로프 스키</title>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div id="game-wrapper">
@@ -47,11 +47,15 @@
         <div id="air-flip-text">BACKFLIP x1</div>
       </div>
 
-      <!-- 하단 조작 가이드 (모바일/PC 공용 터치 영역 힌트) -->
+      <!-- 하단 조작 가이드 (3분할: 백플립 / 제자리 점프 / 프런트플립) -->
       <div id="touch-hints">
         <div id="hint-left" class="touch-zone-hint">
           <span>◀ 백플립</span>
           <small>꾹 누르면 회전</small>
+        </div>
+        <div id="hint-center" class="touch-zone-hint center-hint">
+          <span>▲ 점프</span>
+          <small>장애물 넘기</small>
         </div>
         <div id="hint-right" class="touch-zone-hint">
           <span>프런트플립 ▶</span>
@@ -65,7 +69,7 @@
       <div class="pixel-panel title-panel">
         <div class="title-snow-deco">❄ 8-BIT RETRO SNOWBOARD ❄</div>
         <h1 class="game-title">슬로프 스키</h1>
-        <p class="title-desc">왼쪽 터치: 점프 + 백플립<br />오른쪽 터치: 점프 + 프런트플립</p>
+        <p class="title-desc">왼쪽: 백플립 · 가운데: 제자리 점프 · 오른쪽: 프런트플립</p>
         <div class="difficulty-buttons">
           <button id="btn-easy" class="pixel-btn btn-easy" type="button">이지</button>
           <button id="btn-normal" class="pixel-btn btn-normal" type="button">노말</button>
@@ -136,6 +140,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=4"></script>
+  <script src="game.js?v=5"></script>
 </body>
 </html>
