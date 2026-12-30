@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>슬로프 스키</title>
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.39.0/dist/galmuri.css" />
+  <link rel="stylesheet" href="style.css?v=16" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -216,11 +217,11 @@
           </div>
           <div id="lb-community-pane" class="hidden">
             <form id="community-form" class="community-form">
-              <div class="comm-row">
+              <div class="comm-row-top">
                 <input id="comm-nick" type="text" maxlength="8" placeholder="닉네임" autocomplete="off" required />
-                <input id="comm-msg" type="text" maxlength="120" placeholder="피드백 / 한마디 남기기" autocomplete="off" required />
                 <button class="pixel-btn btn-submit" type="submit">작성</button>
               </div>
+              <textarea id="comm-msg" rows="2" maxlength="120" placeholder="피드백 / 한마디 남기기 (최대 120자)" required></textarea>
               <div id="comm-error" class="nick-error hidden"></div>
             </form>
             <ul id="community-list" class="community-list"></ul>
@@ -228,14 +229,16 @@
         </div>
 
         <div class="result-actions">
-          <button id="btn-share-card" class="pixel-btn btn-submit" type="button">📸 카드 저장/공유</button>
-          <button id="btn-retry" class="pixel-btn btn-easy" type="button">다시 하기</button>
-          <button id="btn-home" class="pixel-btn btn-secondary" type="button">타이틀로</button>
+          <button id="btn-share-card" class="pixel-btn btn-submit btn-share-full" type="button">📸 결과 카드 저장 / 공유</button>
+          <div class="result-actions-row">
+            <button id="btn-retry" class="pixel-btn btn-easy" type="button">다시 하기</button>
+            <button id="btn-home" class="pixel-btn btn-secondary" type="button">타이틀로</button>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="game.js?v=15"></script>
+  <script src="game.js?v=16"></script>
 </body>
 </html>
