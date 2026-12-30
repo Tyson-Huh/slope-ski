@@ -29,8 +29,13 @@
   const titleCoins = document.getElementById('title-coins');
   const shopScreen = document.getElementById('shop-screen');
   const shopCoins = document.getElementById('shop-coins');
+  const shopNote = document.getElementById('shop-note');
   const skinGrid = document.getElementById('skin-grid');
   const btnCloseShop = document.getElementById('btn-close-shop');
+  const btnGoogleLogin = document.getElementById('btn-google-login');
+  const authUserRow = document.getElementById('auth-user-row');
+  const authUserName = document.getElementById('auth-user-name');
+  const btnLogout = document.getElementById('btn-logout');
 
   const gameoverScreen = document.getElementById('gameover-screen');
   const resultBadge = document.getElementById('result-badge');
@@ -178,11 +183,131 @@
     return { coins: 0, unlocked: ['basic'], selected: 'basic' };
   }
 
+  // --- Supabase Client (Auth + Cloud Profile Sync) ---
+  const SUPABASE_URL = 'https://yyrgitsttxfyvspmyxuq.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Nb6LGPF3jpfnhZgiklZJlw_35KeaEPj';
+  const sb = window.supabase && typeof window.supabase.createClient === 'function'
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+    : null;
+  let currentUser = null;
+
   function saveProfile(p) {
     try {
       localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
     } catch (_) {}
+    if (sb && currentUser) {
+      syncProfileToCloud(p).catch(() => {});
+    }
   }
+
+  async function syncProfileToCloud(p) {
+    if (!sb || !currentUser) return;
+    const displayName = (
+      (currentUser.user_metadata && (currentUser.user_metadata.full_name || currentUser.user_metadata.name)) ||
+      (currentUser.email ? currentUser.email.split('@')[0] : '')
+    ).slice(0, 40);
+    await sb.from('profiles').upsert({
+      user_id: currentUser.id,
+      display_name: displayName,
+      coins: Math.max(0, Math.floor(p.coins)),
+      unlocked_skins: Array.isArray(p.unlocked) ? p.unlocked : ['basic'],
+      selected_skin: p.selected || 'basic',
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+  }
+
+  async function loadAndMergeCloudProfile(user) {
+    if (!sb || !user) return;
+    const { data, error } = await sb
+      .from('profiles')
+      .select('display_name, coins, unlocked_skins, selected_skin')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error) return;
+    if (data) {
+      // Merge safely so no locally earned coins or skins are ever lost
+      const mergedUnlocked = Array.from(new Set([
+        'basic',
+        ...(Array.isArray(profile.unlocked) ? profile.unlocked : []),
+        ...(Array.isArray(data.unlocked_skins) ? data.unlocked_skins : [])
+      ]));
+      const mergedCoins = Math.max(Number(profile.coins) || 0, Number(data.coins) || 0);
+      const selected = mergedUnlocked.includes(data.selected_skin) ? data.selected_skin : profile.selected;
+      profile = { coins: mergedCoins, unlocked: mergedUnlocked, selected };
+      try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (_) {}
+    }
+    await syncProfileToCloud(profile);
+    updateCoinUI();
+    if (shopScreen && !shopScreen.classList.contains('hidden')) renderShop();
+  }
+
+  function updateAuthUI() {
+    if (!btnGoogleLogin || !authUserRow) return;
+    if (currentUser) {
+      const label = (
+        (currentUser.user_metadata && (currentUser.user_metadata.name || currentUser.user_metadata.full_name)) ||
+        currentUser.email ||
+        '구글 계정'
+      );
+      btnGoogleLogin.classList.add('hidden');
+      authUserRow.classList.remove('hidden');
+      authUserName.textContent = `☁ ${label} (동기화됨)`;
+      if (shopNote) shopNote.textContent = '☁ 구글 계정으로 코인·스킨이 실시간 클라우드 저장 중!';
+      if (nicknameInput && !localStorage.getItem('slope_ski_last_nick')) {
+        localStorage.setItem('slope_ski_last_nick', String(label).slice(0, 10));
+      }
+    } else {
+      btnGoogleLogin.classList.remove('hidden');
+      authUserRow.classList.add('hidden');
+      if (shopNote) shopNote.textContent = '점수의 10%가 코인으로 적립됩니다! (로그인하면 기기 간 자동 동기화)';
+    }
+  }
+
+  async function initAuth() {
+    if (!sb) return;
+    const { data } = await sb.auth.getSession();
+    currentUser = data && data.session ? data.session.user : null;
+    updateAuthUI();
+    if (currentUser) {
+      await loadAndMergeCloudProfile(currentUser);
+    }
+    sb.auth.onAuthStateChange(async (_event, session) => {
+      currentUser = session && session.user ? session.user : null;
+      updateAuthUI();
+      if (currentUser) {
+        await loadAndMergeCloudProfile(currentUser);
+      }
+    });
+  }
+
+  if (btnGoogleLogin) {
+    btnGoogleLogin.addEventListener('click', async () => {
+      if (!sb) {
+        alert('인증 모듈을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        return;
+      }
+      const redirectTo = window.location.origin + window.location.pathname;
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo }
+      });
+      if (error) {
+        alert('구글 로그인 설정이 아직 완료되지 않았습니다.\n(Supabase Dashboard → Authentication → Providers → Google 활성화 필요)');
+      }
+    });
+  }
+
+  if (btnLogout) {
+    btnLogout.addEventListener('click', async () => {
+      if (!sb) return;
+      await sb.auth.signOut();
+      currentUser = null;
+      updateAuthUI();
+    });
+  }
+
+  initAuth();
 
   let profile = loadProfile();
   function getActiveSkin() {
