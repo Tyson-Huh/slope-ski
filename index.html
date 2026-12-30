@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>슬로프 스키</title>
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=7" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
   <div id="game-wrapper">
@@ -79,6 +80,13 @@
           <span>이지: 약 10분 완주 코스</span> · <span>노말: 약 20분 도전 코스</span>
         </div>
         <div class="title-tools">
+          <div id="auth-bar" class="auth-bar">
+            <button id="btn-google-login" class="pixel-btn btn-google" type="button">G 구글 로그인 (클라우드 저장)</button>
+            <div id="auth-user-row" class="auth-user-row hidden">
+              <span id="auth-user-name" class="auth-user-name">☁ 로그인됨</span>
+              <button id="btn-logout" class="auth-logout-btn" type="button">로그아웃</button>
+            </div>
+          </div>
           <button id="btn-shop" class="pixel-btn btn-shop" type="button">👕 스킨 상점 (<span id="title-coins">0</span>C)</button>
           <button id="btn-sound" class="sound-toggle" type="button">🔊 사운드 ON</button>
         </div>
@@ -93,7 +101,7 @@
           <h2 class="shop-title">스킨 상점</h2>
           <div class="coin-pill">🪙 <span id="shop-coins">0</span> C</div>
         </div>
-        <p class="shop-note">점수의 10%가 코인으로 적립됩니다! (현재 기기 자동 저장)</p>
+        <p id="shop-note" class="shop-note">점수의 10%가 코인으로 적립됩니다! (로그인하면 기기 간 자동 동기화)</p>
         <div id="skin-grid" class="skin-grid"></div>
         <button id="btn-close-shop" class="pixel-btn btn-secondary" type="button">닫기</button>
       </div>
@@ -158,6 +166,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=6"></script>
+  <script src="game.js?v=7"></script>
 </body>
 </html>
