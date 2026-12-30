@@ -2760,9 +2760,17 @@
   }
 
   // --- Rendering (8-bit pixel style) ---
+  let lastBgGroundColor = '';
   function drawBackground(timeVal) {
     const pal = getSkyPalette(timeVal);
     const night = getNightFactor(timeVal);
+    const mmBg = MAP_META[currentMapTheme] || MAP_META.snow;
+    const gColor = mmBg.ground[night > 0.5 ? 1 : 0];
+    if (gColor !== lastBgGroundColor) {
+      lastBgGroundColor = gColor;
+      document.documentElement.style.backgroundColor = gColor;
+      document.body.style.backgroundColor = gColor;
+    }
 
     // Banded retro sky
     const grad = ctx.createLinearGradient(0, 0, 0, viewH);
@@ -2781,12 +2789,14 @@
       }
     }
 
-    // Sun / Moon arc
+    // Sun / Moon arc (kept clear of mobile status bar / HUD)
+    const isTallMobile = viewH > viewW * 1.2;
+    const skyObjBaseY = isTallMobile ? Math.max(195, viewH * 0.23) : 64;
     const p = getCyclePos(timeVal);
     if (night < 0.7) {
       // Sun
       const sunX = viewW * 0.85 - (p < 0.5 ? p : 0) * viewW * 0.7;
-      const sunY = 58 + Math.sin(p * Math.PI * 2) * 30;
+      const sunY = skyObjBaseY + Math.sin(p * Math.PI * 2) * 26;
       ctx.globalAlpha = Math.max(0, 1 - night * 1.3);
       ctx.fillStyle = '#fff5c2';
       ctx.fillRect(sunX - 24, sunY - 24, 48, 48);
@@ -2797,7 +2807,7 @@
     if (night > 0.15) {
       // Moon
       const moonX = viewW * 0.76;
-      const moonY = 64;
+      const moonY = skyObjBaseY + 4;
       ctx.globalAlpha = Math.min(1, night * 1.15);
       ctx.fillStyle = '#eef6ff';
       ctx.fillRect(moonX - 20, moonY - 20, 40, 40);
