@@ -31,7 +31,27 @@ body {
   background-color: var(--bg-sky);
   font-family: 'Galmuri11', 'Courier New', monospace;
   color: var(--text-light);
-  touch-action: none;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+label,
+div,
+span,
+h1,
+h2,
+p {
+  touch-action: manipulation;
+}
+
+.leaderboard-list,
+.community-list,
+.result-panel,
+.shop-panel,
+.editor-panel {
+  touch-action: pan-y;
 }
 
 #game-wrapper {
@@ -430,9 +450,9 @@ body {
 }
 
 #comm-nick {
-  width: 78px;
+  width: 82px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 16px;
   padding: 7px 6px;
   border: 2px solid var(--panel-border);
   background: #0c1322;
@@ -444,7 +464,7 @@ body {
 #comm-msg {
   flex: 1;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 16px;
   padding: 7px 6px;
   border: 2px solid var(--panel-border);
   background: #0c1322;
@@ -947,7 +967,7 @@ body {
 #nickname-input {
   flex: 1;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   padding: 10px;
   border: 3px solid var(--panel-border);
   background: #0c1322;
