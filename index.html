@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>슬로프 스키</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD (플레이 중 표시) -->
+    <div id="hud" class="hidden">
+      <div class="hud-header">
+        <!-- 상단 목표 진행 바 (START -> GOAL) -->
+        <div class="progress-wrap">
+          <span class="prog-label">START</span>
+          <div class="prog-track">
+            <div id="prog-fill" class="prog-fill"></div>
+            <div id="prog-marker" class="prog-marker" aria-hidden="true"></div>
+          </div>
+          <span class="prog-label goal">GOAL</span>
+        </div>
+
+        <div class="hud-top">
+          <div class="hud-box">
+            <div class="hud-label">SCORE</div>
+            <div id="hud-score" class="hud-value">0</div>
+          </div>
+          <div class="hud-box hud-center">
+            <div class="hud-meta-row">
+              <span id="hud-diff" class="hud-badge">EASY</span>
+              <span id="hud-time-of-day" class="hud-tod">☀ DAY</span>
+            </div>
+            <div id="hud-speed" class="hud-sub">32 km/h · 00:00</div>
+          </div>
+          <div class="hud-box hud-right">
+            <div class="hud-label">HP</div>
+            <div id="hud-hp" class="hud-hearts">♥♥♥</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 공중 플립/콤보 표시 -->
+      <div id="air-status" class="hidden">
+        <div id="air-flip-text">BACKFLIP x1</div>
+      </div>
+
+      <!-- 하단 조작 가이드 (모바일/PC 공용 터치 영역 힌트) -->
+      <div id="touch-hints">
+        <div id="hint-left" class="touch-zone-hint">
+          <span>◀ 백플립</span>
+          <small>꾹 누르면 회전</small>
+        </div>
+        <div id="hint-right" class="touch-zone-hint">
+          <span>프런트플립 ▶</span>
+          <small>꾹 누르면 회전</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- 타이틀 화면 -->
+    <div id="title-screen" class="overlay">
+      <div class="pixel-panel title-panel">
+        <div class="title-snow-deco">❄ 8-BIT RETRO SNOWBOARD ❄</div>
+        <h1 class="game-title">슬로프 스키</h1>
+        <p class="title-desc">왼쪽 터치: 점프 + 백플립<br />오른쪽 터치: 점프 + 프런트플립</p>
+        <div class="difficulty-buttons">
+          <button id="btn-easy" class="pixel-btn btn-easy" type="button">이지</button>
+          <button id="btn-normal" class="pixel-btn btn-normal" type="button">노말</button>
+        </div>
+        <div class="title-sub-info">
+          <span>이지: 약 20분 완주 코스</span> · <span>노말: 초장거리 무한급 코스</span>
+        </div>
+        <button id="btn-sound" class="sound-toggle" type="button">🔊 사운드 ON</button>
+        <div class="key-guide">PC: ←/A (백플립) · →/D (프런트플립) · Space (점프)</div>
+      </div>
+    </div>
+
+    <!-- 게임 오버 / 완주 & 리더보드 -->
+    <div id="gameover-screen" class="overlay hidden">
+      <div class="pixel-panel result-panel">
+        <div id="result-badge" class="result-badge">RUN CLEAR!</div>
+        <h2 id="result-title" class="result-title">완주 성공!</h2>
+        <div class="result-meta" id="result-meta">주행 시간 00:00 · 최고 0 km/h · 진행 0.0%</div>
+
+        <div class="result-stats">
+          <div class="stat-item">
+            <span class="stat-label">최종 점수</span>
+            <span id="final-score" class="stat-val accent">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">주행 점수</span>
+            <span id="final-ride" class="stat-val">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">플립 점수</span>
+            <span id="final-flip" class="stat-val">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">장애물 보너스</span>
+            <span id="final-bonus" class="stat-val">0</span>
+          </div>
+        </div>
+
+        <form id="score-form" class="score-form">
+          <label for="nickname-input" class="nick-label">리더보드 닉네임 입력</label>
+          <div class="nick-row">
+            <input
+              id="nickname-input"
+              type="text"
+              maxlength="10"
+              placeholder="닉네임 (최대 10자)"
+              autocomplete="off"
+              required
+            />
+            <button id="btn-submit-score" class="pixel-btn btn-submit" type="submit">등록</button>
+          </div>
+        </form>
+
+        <div class="leaderboard-wrap">
+          <div class="lb-header">
+            <span id="lb-title">랭킹 (이지)</span>
+            <span id="lb-mode-badge" class="lb-mode-badge">로컬 랭킹</span>
+          </div>
+          <div id="lb-my-rank" class="lb-my-rank"></div>
+          <ul id="leaderboard-list" class="leaderboard-list"></ul>
+        </div>
+
+        <div class="result-actions">
+          <button id="btn-retry" class="pixel-btn btn-easy" type="button">다시 하기</button>
+          <button id="btn-home" class="pixel-btn btn-secondary" type="button">타이틀로</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
