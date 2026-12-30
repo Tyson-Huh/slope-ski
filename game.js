@@ -16,6 +16,7 @@
   const airStatus = document.getElementById('air-status');
   const airFlipText = document.getElementById('air-flip-text');
   const hintLeft = document.getElementById('hint-left');
+  const hintCenter = document.getElementById('hint-center');
   const hintRight = document.getElementById('hint-right');
 
   const titleScreen = document.getElementById('title-screen');
@@ -98,7 +99,7 @@
   let soundOn = true;
   let audioCtx = null;
 
-  const input = { left: false, right: false };
+  const input = { left: false, center: false, right: false };
   const keyState = { left: false, right: false };
   const activePointers = new Map();
 
@@ -150,7 +151,10 @@
   }
 
   function sfxJump() { playTone(260, 560, 0.14, 'square', 0.08); }
-  function sfxRamp() { playTone(320, 880, 0.22, 'triangle', 0.1); }
+  function sfxRamp(tier = 1) {
+    const end = tier === 3 ? 1120 : tier === 2 ? 980 : 840;
+    playTone(280 + tier * 40, end, 0.20 + tier * 0.04, 'triangle', 0.11);
+  }
   function sfxFlip(n) { playTone(440 + n * 110, 660 + n * 140, 0.12, 'square', 0.07); }
   function sfxLand() { playTone(160, 80, 0.08, 'triangle', 0.08); }
   function sfxEdgeLand() { playTone(220, 120, 0.16, 'sawtooth', 0.07); }
@@ -428,21 +432,39 @@
       const progressFactor = Math.min(1, cursor / (diff === 'easy' ? 140000 : 320000));
       const roll = Math.random();
 
-      if (roll < 0.26) {
-        const rampW = diff === 'easy' ? 136 : 124;
-        const rampH = diff === 'easy' ? 42 : 48;
-        world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, used: false });
+      if (roll < 0.30) {
+        // Tiered jump ramps: normal (1 flip), double (2 flips), rare triple (3 flips!)
+        const tierRoll = Math.random();
+        let tier = 1;
+        let rampW = diff === 'easy' ? 136 : 124;
+        let rampH = diff === 'easy' ? 42 : 46;
+        let boost = -620;
+        let speedBoost = 1.05;
+        if (tierRoll > 0.84) {
+          // Rare Super Triple Ramp!
+          tier = 3;
+          rampW = diff === 'easy' ? 190 : 176;
+          rampH = diff === 'easy' ? 78 : 84;
+          boost = -890;
+          speedBoost = 1.15;
+        } else if (tierRoll > 0.48) {
+          // Double Big-Air Ramp!
+          tier = 2;
+          rampW = diff === 'easy' ? 162 : 150;
+          rampH = diff === 'easy' ? 60 : 66;
+          boost = -760;
+          speedBoost = 1.10;
+        }
+        world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false });
 
-        if (Math.random() < (diff === 'easy' ? 0.48 : 0.70)) {
-          const gapW = diff === 'easy'
-            ? 125 + Math.random() * 45
-            : 165 + Math.random() * 60;
+        if (Math.random() < (diff === 'easy' ? 0.46 : 0.68)) {
+          const gapW = (diff === 'easy' ? 115 : 145) + tier * 42 + Math.random() * 40;
           world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 12, w: gapW, cleared: false });
           world.nextFeatureX = cursor + rampW + gapW + (diff === 'easy' ? 540 + Math.random() * 200 : 420 + Math.random() * 170) - progressFactor * 80;
         } else {
           world.nextFeatureX = cursor + rampW + (diff === 'easy' ? 520 + Math.random() * 200 : 420 + Math.random() * 160) - progressFactor * 70;
         }
-      } else if (roll < 0.40) {
+      } else if (roll < 0.42) {
         const gapW = diff === 'easy'
           ? 92 + Math.random() * 34
           : 118 + Math.random() * 46;
@@ -701,47 +723,67 @@
     }
   }
 
-  // --- Controls ---
+  // --- Controls (3-zone: Left Backflip / Center Jump / Right Frontflip) ---
   function syncInputHints() {
     hintLeft.classList.toggle('active', input.left);
+    if (hintCenter) hintCenter.classList.toggle('active', input.center);
     hintRight.classList.toggle('active', input.right);
   }
 
   function recalcPointerInputs() {
     let l = false;
+    let c = false;
     let r = false;
     for (const side of activePointers.values()) {
       if (side === 'left') l = true;
-      if (side === 'right') r = true;
+      else if (side === 'center') c = true;
+      else if (side === 'right') r = true;
     }
     input.left = l || keyState.left;
+    input.center = c;
     input.right = r || keyState.right;
     syncInputHints();
+  }
+
+  function launchFromRamp(ramp) {
+    ramp.used = true;
+    player.vy = ramp.boost || RAMP_BOOST;
+    player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime)) * (ramp.speedBoost || 1.05);
+    player.onGround = false;
+    player.angVel = 0;
+    player.airAccumAngle = 0;
+    player.airFlipsCount = 0;
+    player.airFlipDir = 0;
+    sfxRamp(ramp.tier || 1);
+    const label = ramp.tier === 3 ? 'SUPER AIR x3!' : ramp.tier === 2 ? 'BIG AIR x2!' : 'JUMP RAMP!';
+    const color = ramp.tier === 3 ? '#ff6bff' : ramp.tier === 2 ? '#ffd93d' : '#5ce1e6';
+    addPopup(player.x, player.y - 52, label, color);
+    spawnParticles(player.x, player.y, ramp.tier === 3 ? 18 : 12, color, 160);
   }
 
   function triggerJump() {
     if (state !== 'playing' || !player || !player.onGround) return;
     const ramp = getRampAt(player.x);
-    player.vy = ramp ? RAMP_BOOST : JUMP_VEL;
+    if (ramp) {
+      launchFromRamp(ramp);
+      return;
+    }
+    // Preserve horizontal momentum (inertia!) when jumping
+    player.vy = JUMP_VEL;
     player.onGround = false;
     player.angVel = 0;
     player.airAccumAngle = 0;
     player.airFlipsCount = 0;
     player.airFlipDir = 0;
     spawnParticles(player.x, player.y, 8, '#ffffff', 130);
-    if (ramp) {
-      ramp.used = true;
-      sfxRamp();
-      addPopup(player.x, player.y - 45, 'JUMP RAMP!', '#5ce1e6');
-    } else {
-      sfxJump();
-    }
+    sfxJump();
   }
 
   canvas.addEventListener('pointerdown', (e) => {
     if (state !== 'playing') return;
     ensureAudio();
-    const side = e.clientX < viewW * 0.5 ? 'left' : 'right';
+    const frac = e.clientX / viewW;
+    const side = frac < 0.33 ? 'left' : frac > 0.67 ? 'right' : 'center';
     activePointers.set(e.pointerId, side);
     recalcPointerInputs();
     triggerJump();
@@ -842,11 +884,14 @@
     if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - dt);
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
 
-    // Progressive speed + slowdown penalty
+    // Progressive speed + slowdown penalty (preserve full momentum while airborne!)
     const speedMult = getSpeedMultiplier(elapsedTime);
     const fullTargetSpeed = BASE_SPEED[difficulty] * speedMult;
-    const targetSpeed = fullTargetSpeed * (player.slowTimer > 0 ? 0.50 : 1.0);
-    player.vx += (targetSpeed - player.vx) * Math.min(1, dt * 5.5);
+    if (player.onGround) {
+      const targetSpeed = fullTargetSpeed * (player.slowTimer > 0 ? 0.50 : 1.0);
+      player.vx += (targetSpeed - player.vx) * Math.min(1, dt * 5.5);
+    }
+    // In mid-air, keep exact horizontal inertia (player.vx unchanged!)
     player.x += player.vx * dt;
 
     // Stream terrain ahead of player
@@ -888,11 +933,8 @@
             life: 0.28
           });
         }
-        if (ramp && player.x >= ramp.x + ramp.w - 14 && !ramp.used) {
-          ramp.used = true;
-          player.onGround = false;
-          player.vy = RAMP_BOOST * 0.9;
-          sfxRamp();
+        if (ramp && player.x >= ramp.x + ramp.w - 16 && !ramp.used) {
+          launchFromRamp(ramp);
         }
       }
     } else {
@@ -1298,13 +1340,16 @@
       ctx.fillRect(g.x - 12, ly - 24, 10, 8);
     }
 
-    // Jump ramps
+    // Jump ramps (tier 1: normal cyan, tier 2: double yellow, tier 3: super triple magenta)
     for (const r of world.ramps) {
       if (r.x + r.w < startX || r.x > endX) continue;
       const yL = getBaseSlopeY(r.x);
       const yR = getBaseSlopeY(r.x + r.w);
+      const tier = r.tier || 1;
+      const railColor = tier === 3 ? '#ff6bff' : tier === 2 ? '#ffd93d' : '#5ce1e6';
+      const bodyColor = tier === 3 ? '#5a2468' : tier === 2 ? '#7a4d1e' : '#6e4926';
 
-      ctx.fillStyle = '#8b5a2b';
+      ctx.fillStyle = bodyColor;
       ctx.beginPath();
       ctx.moveTo(r.x, yL);
       ctx.lineTo(r.x + r.w, yR - r.h);
@@ -1312,15 +1357,25 @@
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = '#5ce1e6';
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#111625';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Bright launch rail on top
+      ctx.strokeStyle = railColor;
+      ctx.lineWidth = tier === 3 ? 7 : 5;
       ctx.beginPath();
       ctx.moveTo(r.x, yL - 2);
       ctx.lineTo(r.x + r.w, yR - r.h - 2);
       ctx.stroke();
 
-      ctx.fillStyle = '#ffd93d';
-      ctx.fillRect(r.x + r.w * 0.62, yR - r.h * 0.42, 8, 8);
+      // Tier chevrons / label right on the ramp side
+      ctx.fillStyle = railColor;
+      ctx.font = 'bold 11px Galmuri11, monospace';
+      ctx.textAlign = 'center';
+      const tag = tier === 3 ? '▲▲▲ 3x' : tier === 2 ? '▲▲ 2x' : '▲';
+      ctx.fillText(tag, r.x + r.w * 0.68, yR - r.h * 0.24);
+      ctx.textAlign = 'left';
     }
 
     // Finish gate
