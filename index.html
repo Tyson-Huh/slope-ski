@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>슬로프 스키</title>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -25,6 +25,7 @@
         </div>
 
         <div class="hud-top">
+          <button id="btn-pause" class="hud-box hud-pause-btn" type="button" aria-label="일시정지">❚❚</button>
           <div class="hud-box">
             <div class="hud-label">SCORE</div>
             <div id="hud-score" class="hud-value">0</div>
@@ -35,12 +36,17 @@
               <span id="hud-diff" class="hud-badge">EASY</span>
               <span id="hud-time-of-day" class="hud-tod">☀ DAY</span>
             </div>
-            <div id="hud-speed" class="hud-sub">24 km/h · 00:00</div>
+            <div id="hud-speed" class="hud-sub">32 km/h · 00:00</div>
           </div>
           <div class="hud-box hud-right">
             <div class="hud-label">HP <button id="hud-sound-btn" class="hud-mini-btn" type="button" aria-label="사운드">🔊</button></div>
             <div id="hud-hp" class="hud-hearts">♥♥♥</div>
           </div>
+        </div>
+        <div id="hud-best-bar" class="hud-best-bar">최고기록 : <span id="hud-best-score">0</span>점</div>
+        <div id="hud-powerups" class="hud-powerups">
+          <span id="pw-shield" class="pw-pill hidden">🧊 1회 무적</span>
+          <span id="pw-rainbow" class="pw-pill rainbow hidden">🌈 질주 <span id="pw-rainbow-sec">10</span>s</span>
         </div>
       </div>
 
@@ -77,7 +83,7 @@
           <button id="btn-normal" class="pixel-btn btn-normal" type="button">노말</button>
         </div>
         <div class="title-sub-info">
-          <span>이지: 약 10분 완주 코스</span> · <span>노말: 약 20분 도전 코스</span>
+          <span>이지: 약 5분 완주 코스</span> · <span>노말: 약 10분 도전 코스</span>
         </div>
         <div class="title-tools">
           <div id="auth-bar" class="auth-bar">
@@ -104,6 +110,37 @@
         <p id="shop-note" class="shop-note">점수의 10%가 코인으로 적립됩니다! (로그인하면 기기 간 자동 동기화)</p>
         <div id="skin-grid" class="skin-grid"></div>
         <button id="btn-close-shop" class="pixel-btn btn-secondary" type="button">닫기</button>
+      </div>
+    </div>
+
+    <!-- 일시정지 모달 -->
+    <div id="pause-screen" class="overlay hidden">
+      <div class="pixel-panel pause-panel">
+        <h2 class="result-title">일시정지</h2>
+        <p class="title-desc">잠깐 쉬어가는 중입니다 ❄</p>
+        <div class="result-actions">
+          <button id="btn-resume" class="pixel-btn btn-easy" type="button">게임 재개</button>
+          <button id="btn-quit" class="pixel-btn btn-secondary" type="button">게임 종료</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 나만의 스킨 도트 에디터 모달 -->
+    <div id="editor-screen" class="overlay hidden">
+      <div class="pixel-panel editor-panel">
+        <div class="shop-header">
+          <h2 class="shop-title">나만의 스킨 (16×16)</h2>
+          <button id="btn-editor-clear" class="auth-logout-btn" type="button">전체 지우기</button>
+        </div>
+        <p class="shop-note">아래 20색 중 색을 골라 격자 위에 직접 도트를 찍으세요!</p>
+        <div class="editor-canvas-wrap">
+          <canvas id="skin-editor-canvas" width="256" height="256"></canvas>
+        </div>
+        <div id="editor-palette" class="editor-palette"></div>
+        <div class="result-actions">
+          <button id="btn-editor-save" class="pixel-btn btn-easy" type="button">저장하고 장착</button>
+          <button id="btn-editor-cancel" class="pixel-btn btn-secondary" type="button">취소</button>
+        </div>
       </div>
     </div>
 
@@ -140,19 +177,24 @@
             <input
               id="nickname-input"
               type="text"
-              maxlength="10"
-              placeholder="닉네임 (최대 10자)"
+              maxlength="8"
+              placeholder="닉네임 (최대 8자)"
               autocomplete="off"
               required
             />
             <button id="btn-submit-score" class="pixel-btn btn-submit" type="submit">등록</button>
           </div>
+          <div id="nick-error" class="nick-error hidden"></div>
         </form>
 
         <div class="leaderboard-wrap">
+          <div class="lb-tabs">
+            <button id="lb-tab-easy" class="lb-tab active" type="button">이지</button>
+            <button id="lb-tab-normal" class="lb-tab" type="button">노말</button>
+          </div>
           <div class="lb-header">
             <span id="lb-title">랭킹 (이지)</span>
-            <span id="lb-mode-badge" class="lb-mode-badge">로컬 랭킹</span>
+            <span id="lb-mode-badge" class="lb-mode-badge">온라인 랭킹</span>
           </div>
           <div id="lb-my-rank" class="lb-my-rank"></div>
           <ul id="leaderboard-list" class="leaderboard-list"></ul>
@@ -166,6 +208,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=9"></script>
+  <script src="game.js?v=10"></script>
 </body>
 </html>
