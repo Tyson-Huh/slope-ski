@@ -2269,15 +2269,55 @@
         ghostData.angle = (f0[3] + (f1[3] - f0[3]) * t) / 100;
         ghostData.hit = f0[4] === 1;
       } else {
-        // Legacy record without recorded replay: smart reactive hopping over obstacles/gaps/ramps!
+        // Legacy record without recorded replay: pixel-accurate ramp climbing + ballistic jump + cliff glide!
         const ghostSpeed = BASE_SPEED[difficulty] * (1 + Math.min(0.65, elapsedTime / 520)) * 1.04;
         ghostData.x = 180 + elapsedTime * ghostSpeed;
+        const gx = ghostData.x;
         let gDy = 0;
-        let gAngle = getSlopeAngle(ghostData.x);
+        let gAngle = getSlopeAngle(gx);
+
+        // 1. Climb jump ramps pixel-for-pixel & follow exact ballistic launch arc!
+        for (const r of world.ramps) {
+          const launchX = r.x + r.w;
+          if (gx >= r.x && gx <= launchX) {
+            const t = (gx - r.x) / r.w;
+            gDy = r.h * t;
+            gAngle = getSlopeAngle(gx) - Math.atan2(r.h, r.w);
+          } else if (gx > launchX) {
+            const mGrav = getMapGrav();
+            const mBoost = (r.boost || RAMP_BOOST) * getMapJumpScale();
+            const rvx = ghostSpeed * (r.speedBoost || 1.05);
+            const ft = (gx - launchX) / Math.max(100, rvx);
+            const totalT = (2 * Math.abs(mBoost)) / mGrav;
+            if (ft < totalT * 1.15) {
+              const arc = r.h - (mBoost * ft + 0.5 * mGrav * ft * ft);
+              if (arc > gDy) {
+                gDy = arc;
+                gAngle = getSlopeAngle(gx) - Math.min(1, ft / totalT) * Math.PI * 2;
+              }
+            }
+          }
+        }
+
+        // 2. Smooth cliff glide on massive drops (never teleport!)
+        if (world.drops) {
+          for (const d of world.drops) {
+            if (gx >= d.startX && gx <= d.startX + 760) {
+              const u = (gx - d.startX) / 760;
+              const dropArc = d.amount * (1 - u * u);
+              if (dropArc > gDy) {
+                gDy = dropArc;
+                gAngle = getSlopeAngle(gx) + u * Math.PI * 4;
+              }
+            }
+          }
+        }
+
+        // 3. Hop cleanly over obstacles & gaps
         for (const o of world.obstacles) {
           const mid = o.x + o.w * 0.5;
           const span = Math.max(150, o.w * 2.2);
-          const dist = Math.abs(ghostData.x - mid);
+          const dist = Math.abs(gx - mid);
           if (dist < span) {
             const u = 1 - dist / span;
             const hop = Math.sin(u * Math.PI * 0.5) * (o.h + 52);
@@ -2287,22 +2327,11 @@
         for (const gp of world.gaps) {
           const mid = gp.x + gp.w * 0.5;
           const span = gp.w * 0.85 + 90;
-          const dist = Math.abs(ghostData.x - mid);
+          const dist = Math.abs(gx - mid);
           if (dist < span) {
             const u = 1 - dist / span;
             const hop = Math.sin(u * Math.PI * 0.5) * 110;
             if (hop > gDy) gDy = hop;
-          }
-        }
-        for (const r of world.ramps) {
-          const launchX = r.x + r.w;
-          if (ghostData.x >= launchX && ghostData.x <= launchX + 380) {
-            const t = (ghostData.x - launchX) / 380;
-            const hop = Math.sin(t * Math.PI) * (r.h + 135);
-            if (hop > gDy) {
-              gDy = hop;
-              gAngle = getSlopeAngle(ghostData.x) - t * Math.PI * 2; // smooth flip!
-            }
           }
         }
         ghostData.dy = gDy;
@@ -2341,9 +2370,10 @@
     const slopeAngle = getSlopeAngle(player.x);
 
     if (player.onGround) {
-      if (groundY === Infinity) {
+      // Detach cleanly into free-fall on BOTH gaps AND giant cliff drop-offs!
+      if (groundY === Infinity || groundY - player.y > 36) {
         player.onGround = false;
-        player.vy = 20;
+        player.vy = Math.max(player.vy, 10);
       } else {
         const ramp = getRampAt(player.x);
         player.y = groundY;
