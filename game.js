@@ -29,6 +29,10 @@
   const titleScreen = document.getElementById('title-screen');
   const btnEasy = document.getElementById('btn-easy');
   const btnNormal = document.getElementById('btn-normal');
+  const btnPlay = document.getElementById('btn-play');
+  const mapSlider = document.getElementById('map-slider');
+  const mapSliderName = document.getElementById('map-slider-name');
+  const guestNote = document.getElementById('guest-note');
   const btnPause = document.getElementById('btn-pause');
   const pauseScreen = document.getElementById('pause-screen');
   const btnResume = document.getElementById('btn-resume');
@@ -51,12 +55,12 @@
   const lbRankingPane = document.getElementById('lb-ranking-pane');
   const lbCommunityPane = document.getElementById('lb-community-pane');
   const communityForm = document.getElementById('community-form');
-  const commNick = document.getElementById('comm-nick');
+  const commLockedMsg = document.getElementById('comm-locked-msg');
+  const commAuthorName = document.getElementById('comm-author-name');
   const commMsg = document.getElementById('comm-msg');
   const commError = document.getElementById('comm-error');
   const communityList = document.getElementById('community-list');
   const chkGhost = document.getElementById('chk-ghost');
-  const mapSelector = document.getElementById('map-selector');
   const btnSound = document.getElementById('btn-sound');
   const btnShop = document.getElementById('btn-shop');
   const titleCoins = document.getElementById('title-coins');
@@ -99,11 +103,11 @@
   const FLIP_DAMPING = 9.0;
   const MAX_HP = 3;
 
-  // Easy: ~5분 완주 (평균 ~370px/s 기준 약 112,000px)
-  // Normal: ~10분 완주 (평균 ~458px/s 기준 약 275,000px)
+  // Easy: ~3분 완주 (평균 ~375px/s 기준 약 68,000px)
+  // Normal: ~5분 완주 (평균 ~465px/s 기준 약 140,000px)
   const COURSE_LENGTH = {
-    easy: 112000,
-    normal: 275000
+    easy: 68000,
+    normal: 140000
   };
   const BASE_SPEED = {
     easy: 295,
@@ -111,10 +115,9 @@
   };
   const DAY_CYCLE_SEC = 150; // 2.5분마다 낮 <-> 밤 순환
 
-  // Landing angle thresholds (radian relative to slope)
-  const CLEAN_LAND_RAD = 0.78; // ~45도 이내: 제대로 착지 (점수 O, 감속 X)
-  const EDGE_LAND_RAD = 1.60;  // ~45도~92도: 보드 모서리 착지 (점수 X, 감속 O, 하트 X)
-  // > 1.55 rad: 거꾸로 착지 (하트 -1, 감속 O, 점수 X)
+  // Landing angle thresholds (no boring edge slowdown: half clean, half crash!)
+  const CLEAN_LAND_RAD = 1.19; // ~68도 이내: 보드 정상 착지 (점수 O, 속도 유지!)
+  // > 1.19 rad: 거꾸로 착지 (하트 -1!)
 
   // --- Original 8-bit Archetype Skins (equal price: 800C, basic free!) ---
   const PROFILE_KEY = 'slope_ski_profile_v1';
@@ -436,6 +439,7 @@
       btnGoogleLogin.classList.add('hidden');
       authUserRow.classList.remove('hidden');
       authUserName.textContent = `☁ ${label} (동기화됨)`;
+      if (guestNote) guestNote.classList.add('hidden');
       if (shopNote) shopNote.textContent = '☁ 구글 계정으로 코인·스킨이 실시간 클라우드 저장 중!';
       if (nicknameInput && !localStorage.getItem('slope_ski_last_nick')) {
         localStorage.setItem('slope_ski_last_nick', String(label).slice(0, 10));
@@ -443,6 +447,7 @@
     } else {
       btnGoogleLogin.classList.remove('hidden');
       authUserRow.classList.add('hidden');
+      if (guestNote) guestNote.classList.remove('hidden');
       if (shopNote) shopNote.textContent = '점수의 10%가 코인으로 적립됩니다! (로그인하면 기기 간 자동 동기화)';
     }
   }
@@ -790,17 +795,54 @@
   let lastTime = 0;
   let animTick = 0;
 
-  if (mapSelector) {
-    const chips = mapSelector.querySelectorAll('.map-chip');
-    chips.forEach((ch) => {
-      ch.classList.toggle('active', ch.dataset.map === selectedMapMode);
-      ch.addEventListener('click', () => {
-        selectedMapMode = ch.dataset.map || 'random';
-        localStorage.setItem('slope_ski_map_mode', selectedMapMode);
-        chips.forEach((c) => c.classList.toggle('active', c === ch));
-      });
+  const SLIDER_MODES = ['random', 'snow', 'desert', 'volcano', 'neon', 'moon'];
+  let selectedDiff = localStorage.getItem('slope_ski_sel_diff') === 'normal' ? 'normal' : 'easy';
+  let registeredRunNick = null; // Must register on leaderboard first before posting in community!
+
+  function updateDiffUI() {
+    if (btnEasy) btnEasy.classList.toggle('selected', selectedDiff === 'easy');
+    if (btnNormal) btnNormal.classList.toggle('selected', selectedDiff === 'normal');
+  }
+  updateDiffUI();
+
+  function updateMapSliderUI() {
+    const idx = Math.max(0, SLIDER_MODES.indexOf(selectedMapMode));
+    if (mapSlider) mapSlider.value = String(idx);
+    if (mapSliderName) {
+      if (selectedMapMode === 'random') {
+        mapSliderName.textContent = '🎲 랜덤';
+      } else {
+        const m = MAP_META[selectedMapMode] || MAP_META.snow;
+        mapSliderName.textContent = `${m.icon} ${m.label}`;
+      }
+    }
+    const ticks = document.querySelectorAll('.map-slider-ticks span');
+    ticks.forEach((sp, i) => sp.classList.toggle('active', i === idx));
+    // Live preview map theme right behind the title panel!
+    if (selectedMapMode !== 'random' && MAP_META[selectedMapMode]) {
+      currentMapTheme = selectedMapMode;
+    } else {
+      currentMapTheme = 'snow';
+    }
+  }
+  updateMapSliderUI();
+
+  if (mapSlider) {
+    mapSlider.addEventListener('input', () => {
+      const idx = Math.max(0, Math.min(SLIDER_MODES.length - 1, Number(mapSlider.value) || 0));
+      selectedMapMode = SLIDER_MODES[idx];
+      localStorage.setItem('slope_ski_map_mode', selectedMapMode);
+      updateMapSliderUI();
     });
   }
+  document.querySelectorAll('.map-slider-ticks span').forEach((sp) => {
+    sp.addEventListener('click', () => {
+      const idx = Number(sp.dataset.idx) || 0;
+      selectedMapMode = SLIDER_MODES[idx] || 'random';
+      localStorage.setItem('slope_ski_map_mode', selectedMapMode);
+      updateMapSliderUI();
+    });
+  });
 
   if (chkGhost) {
     chkGhost.checked = ghostEnabled;
@@ -1598,6 +1640,7 @@
     popups = [];
     birds = [];
     submittedEntryId = null;
+    registeredRunNick = null;
 
     camera.x = -120;
     camera.y = 0;
@@ -1732,6 +1775,8 @@
     if (lbTabCommunity) lbTabCommunity.classList.remove('active');
     if (lbRankingPane) lbRankingPane.classList.remove('hidden');
     if (lbCommunityPane) lbCommunityPane.classList.add('hidden');
+    if (commLockedMsg) commLockedMsg.classList.toggle('hidden', !!registeredRunNick);
+    if (communityForm) communityForm.classList.toggle('hidden', !registeredRunNick);
     if (nickError) nickError.classList.add('hidden');
     lbTitle.textContent = `랭킹 (${lbViewDiff === 'easy' ? '이지' : '노말'})`;
     lbMyRank.textContent = '';
@@ -2023,7 +2068,7 @@
     // Footer URL
     c.fillStyle = '#1e293b';
     c.font = 'bold 14px Galmuri11, monospace';
-    c.fillText('https://tyson-huh.github.io/slope-ski/', 36, 344);
+    c.fillText('https://slope-ski-ruddy.vercel.app/', 36, 344);
 
     card.toBlob(async (blob) => {
       if (!blob) return;
@@ -2049,8 +2094,19 @@
 
   if (btnShareCard) btnShareCard.addEventListener('click', shareResultCard);
 
-  btnEasy.addEventListener('click', () => startGame('easy'));
-  btnNormal.addEventListener('click', () => startGame('normal'));
+  btnEasy.addEventListener('click', () => {
+    selectedDiff = 'easy';
+    localStorage.setItem('slope_ski_sel_diff', 'easy');
+    updateDiffUI();
+  });
+  btnNormal.addEventListener('click', () => {
+    selectedDiff = 'normal';
+    localStorage.setItem('slope_ski_sel_diff', 'normal');
+    updateDiffUI();
+  });
+  if (btnPlay) {
+    btnPlay.addEventListener('click', () => startGame(selectedDiff));
+  }
   btnRetry.addEventListener('click', () => startGame(difficulty));
   btnHome.addEventListener('click', () => {
     state = 'title';
@@ -2111,7 +2167,10 @@
       if (tab === 'community') {
         if (lbRankingPane) lbRankingPane.classList.add('hidden');
         if (lbCommunityPane) lbCommunityPane.classList.remove('hidden');
-        if (commNick && !commNick.value) commNick.value = localStorage.getItem('slope_ski_last_nick') || '';
+        const unlocked = !!(registeredRunNick && registeredRunNick.length > 0);
+        if (commLockedMsg) commLockedMsg.classList.toggle('hidden', unlocked);
+        if (communityForm) communityForm.classList.toggle('hidden', !unlocked);
+        if (commAuthorName && unlocked) commAuthorName.textContent = registeredRunNick;
         const rows = await fetchCommunityPosts();
         renderCommunityPosts(rows);
         return;
@@ -2131,10 +2190,17 @@
   if (communityForm) {
     communityForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const nick = (commNick.value || '').trim().slice(0, 8);
+      if (!registeredRunNick) {
+        if (commError) {
+          commError.textContent = '리더보드에 먼저 등록해 주세요!';
+          commError.classList.remove('hidden');
+        }
+        return;
+      }
+      const nick = registeredRunNick;
       const msg = (commMsg.value || '').trim().slice(0, 120);
-      if (!nick || !msg) return;
-      if (isBadNickname(nick) || isBadNickname(msg)) {
+      if (!msg) return;
+      if (isBadNickname(msg)) {
         if (commError) {
           commError.textContent = '부적절한 표현은 등록할 수 없습니다.';
           commError.classList.remove('hidden');
@@ -2142,7 +2208,6 @@
         return;
       }
       if (commError) commError.classList.add('hidden');
-      localStorage.setItem('slope_ski_last_nick', nick);
       await postCommunityMessage(nick, msg);
       commMsg.value = '';
       const rows = await fetchCommunityPosts();
@@ -2167,6 +2232,10 @@
     btnSubmitScore.disabled = true;
     const { list, highlightId } = await submitLeaderboardEntry(difficulty, nick, player.score);
     submittedEntryId = highlightId;
+    registeredRunNick = nick;
+    if (commAuthorName) commAuthorName.textContent = nick;
+    if (commLockedMsg) commLockedMsg.classList.add('hidden');
+    if (communityForm) communityForm.classList.remove('hidden');
     lbViewDiff = difficulty;
     if (lbTabEasy) lbTabEasy.classList.toggle('active', difficulty === 'easy');
     if (lbTabNormal) lbTabNormal.classList.toggle('active', difficulty === 'normal');
@@ -2451,18 +2520,9 @@
         if (rel < -Math.PI) rel += Math.PI * 2;
         const absRel = Math.abs(rel);
 
-        if (absRel > EDGE_LAND_RAD) {
-          // 거꾸로 착지 -> 하트 -1, 감속, 점수 없음
+        if (absRel > CLEAN_LAND_RAD) {
+          // 거꾸로 착지 -> 하트 -1 (중간 감속 제거: 절반은 정상 착지, 절반은 HP 감소!)
           takeDamage('거꾸로 착지!');
-        } else if (absRel > CLEAN_LAND_RAD) {
-          // 보드 양 끝 모서리 착지 -> 하트 유지, 감속, 콤보 초기화, 점수 없음
-          player.combo = 0;
-          player.slowTimer = Math.max(player.slowTimer, 0.9);
-          camera.shake = 5;
-          sfxEdgeLand();
-          haptic([35, 25, 35]);
-          spawnParticles(player.x, player.y, 10, '#ff8c42', 120);
-          addPopup(player.x, player.y - 52, '모서리 착지! 감속', '#ff8c42');
         } else if (player.airFlipsCount > 0) {
           // 제대로 착지 -> 콤보 증가 + 백(50)/프런트(100) 배율 적용 점수 획득!
           player.combo += 1;
