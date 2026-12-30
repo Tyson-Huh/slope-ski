@@ -73,6 +73,7 @@
   const leaderboardList = document.getElementById('leaderboard-list');
   const btnRetry = document.getElementById('btn-retry');
   const btnHome = document.getElementById('btn-home');
+  const btnShareCard = document.getElementById('btn-share-card');
 
   // --- Game constants ---
   const GRAVITY = 960;           // 부드럽고 시원한 체공감
@@ -771,6 +772,15 @@
     });
   }
 
+  // Mobile haptic feedback (silently no-ops on desktop / unsupported browsers)
+  function haptic(pattern) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(pattern);
+      }
+    } catch (_) {}
+  }
+
   // --- 8-bit Retro Chiptune BGM (Web Audio loop) ---
   const BGM_MELODY = [
     523, 659, 784, 659, 587, 698, 880, 698,
@@ -1173,10 +1183,17 @@
       } else if (roll < 0.42) {
         const isBigCliff = Math.random() < 0.36;
         if (isBigCliff) {
-          // Massive cliff drop (~1.3-1.8s hang time for 3-4+ flips!)
-          const amount = 420 + Math.random() * 140;
-          world.drops.push({ startX: cursor + 40, amount });
-          world.nextFeatureX = cursor + 860;
+          // Massive alpine cliff drop (~980-1260px drop, 2-3s floaty fall with full wide-angle zoom!)
+          const amount = 980 + Math.random() * 280;
+          const dropX = cursor + 60;
+          world.drops.push({ startX: dropX, amount });
+          // Guide coins down the epic drop so player feels the scale
+          for (let ci = 1; ci <= 5; ci++) {
+            const cx = dropX + ci * 130;
+            const cy = getBaseSlopeY(dropX - 10) + ci * 110;
+            world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
+          }
+          world.nextFeatureX = dropX + 1180;
         } else {
           const gapW = diff === 'easy'
             ? 92 + Math.random() * 34
@@ -1268,6 +1285,17 @@
 
   function getSlopeAngle(x) {
     const dx = 8;
+    // Never sample across a vertical cliff drop step!
+    if (world.drops) {
+      for (const d of world.drops) {
+        if (x - dx < d.startX && x + dx >= d.startX) {
+          const left = x < d.startX;
+          const x1 = left ? d.startX - 16 : d.startX + 2;
+          const x2 = left ? d.startX - 2 : d.startX + 16;
+          return Math.atan2(getBaseSlopeY(x2) - getBaseSlopeY(x1), x2 - x1);
+        }
+      }
+    }
     return Math.atan2(getBaseSlopeY(x + dx) - getBaseSlopeY(x - dx), dx * 2);
   }
 
@@ -1679,6 +1707,90 @@
     }
   });
 
+  // --- Result Share Card Generator (PNG download or Web Share API!) ---
+  async function shareResultCard() {
+    if (!player || !world) return;
+    const card = document.createElement('canvas');
+    card.width = 640;
+    card.height = 380;
+    const c = card.getContext('2d');
+    c.imageSmoothingEnabled = false;
+
+    // Background gradient
+    const g = c.createLinearGradient(0, 0, 0, 380);
+    g.addColorStop(0, '#131c31');
+    g.addColorStop(0.65, '#253c6b');
+    g.addColorStop(1, '#eef6ff');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 640, 380);
+
+    // Outer pixel border
+    c.strokeStyle = '#ffd93d';
+    c.lineWidth = 8;
+    c.strokeRect(10, 10, 620, 360);
+
+    // Title & status
+    c.fillStyle = '#ffd93d';
+    c.font = 'bold 34px Galmuri11, monospace';
+    c.fillText('슬로프 스키', 36, 68);
+    c.fillStyle = player.cleared ? '#6bcb77' : '#ff595e';
+    c.font = 'bold 18px Galmuri11, monospace';
+    c.fillText(player.cleared ? 'RUN CLEAR!' : 'WIPEOUT', 36, 98);
+
+    const diffLabel = difficulty === 'easy' ? '이지' : '노말';
+    const nick = (localStorage.getItem('slope_ski_last_nick') || 'PLAYER').slice(0, 8);
+    c.fillStyle = '#5ce1e6';
+    c.font = 'bold 18px Galmuri11, monospace';
+    c.fillText(`${nick} · ${diffLabel}`, 36, 134);
+
+    // Big Score
+    c.fillStyle = '#ffffff';
+    c.font = 'bold 48px Galmuri11, monospace';
+    c.fillText(`${player.score}점`, 36, 200);
+
+    // Stats breakdown
+    c.fillStyle = '#e2e8f0';
+    c.font = '16px Galmuri11, monospace';
+    const pct = Math.min(100, (player.x / world.finishX) * 100);
+    c.fillText(`주행 ${player.rideScoreTotal} · 플립 ${player.flipScoreTotal} · 보너스 ${player.bonusScoreTotal}`, 36, 240);
+    c.fillText(`시간 ${formatTime(elapsedTime)} · 최고 ${maxSpeedKmh} km/h · 진행 ${pct.toFixed(1)}%`, 36, 268);
+
+    // Draw player's equipped skin (including custom 16x16 pixel skin!)
+    c.save();
+    c.translate(515, 290);
+    c.scale(2.1, 2.1);
+    drawSkinCharacter(c, getActiveSkin(), 0);
+    c.restore();
+
+    // Footer URL
+    c.fillStyle = '#1e293b';
+    c.font = 'bold 14px Galmuri11, monospace';
+    c.fillText('https://tyson-huh.github.io/slope-ski/', 36, 344);
+
+    card.toBlob(async (blob) => {
+      if (!blob) return;
+      const file = new File([blob], 'slope-ski-record.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            title: '슬로프 스키 기록',
+            text: `슬로프 스키(${diffLabel}) ${player.score}점 달성!`,
+            files: [file]
+          });
+          return;
+        } catch (_) {}
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'slope-ski-record.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }, 'image/png');
+  }
+
+  if (btnShareCard) btnShareCard.addEventListener('click', shareResultCard);
+
   btnEasy.addEventListener('click', () => startGame('easy'));
   btnNormal.addEventListener('click', () => startGame('normal'));
   btnRetry.addEventListener('click', () => startGame(difficulty));
@@ -1888,7 +2000,14 @@
         }
       }
     } else {
-      player.vy += GRAVITY * dt;
+      const groundBelowNow = getBaseSlopeY(player.x);
+      const heightBelowNow = groundBelowNow - player.y;
+      // On giant cliff drops, use gentler glide gravity so player gets 2-3s of hang time
+      // while horizontal forward momentum (player.vx) continues separately!
+      const isDeepDrop = heightBelowNow > 220;
+      const effGrav = isDeepDrop ? GRAVITY * 0.48 : GRAVITY;
+      player.vy += effGrav * dt;
+      if (isDeepDrop && player.vy > 480) player.vy = 480;
       player.y += player.vy * dt;
 
       let spin = 0;
@@ -1944,6 +2063,7 @@
           player.slowTimer = Math.max(player.slowTimer, 0.9);
           camera.shake = 5;
           sfxEdgeLand();
+          haptic([35, 25, 35]);
           spawnParticles(player.x, player.y, 10, '#ff8c42', 120);
           addPopup(player.x, player.y - 52, '모서리 착지! 감속', '#ff8c42');
         } else if (player.airFlipsCount > 0) {
@@ -1958,6 +2078,7 @@
           addPopup(player.x, player.y - 58, `${dirName} ${player.airFlipsCount}바퀴 +${pts}${comboTag}`, '#ffd93d');
           spawnParticles(player.x, player.y, 16, '#ffd93d', 180);
           sfxBonus();
+          haptic([18, 25, 18]);
         } else {
           sfxLand();
           spawnParticles(player.x, player.y, 7, '#ffffff', 95);
@@ -2071,12 +2192,14 @@
         if (pw.type === 'ice_potion') {
           player.iceShield = true;
           sfxIce();
+          haptic([30, 20, 40]);
           addPopup(pw.x, pw.y - 26, '얼음 보호막! 1회 무적', '#8be9fd');
           spawnParticles(pw.x, pw.y, 14, '#8be9fd', 150);
         } else {
           player.rainbowTimer = 10.0;
           player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * 2.0);
           sfxClear();
+          haptic([40, 20, 40, 20, 70]);
           addPopup(pw.x, pw.y - 28, '무지개 광속 질주! 10초 무적', '#ffd93d');
           spawnParticles(pw.x, pw.y, 20, '#ff6bff', 200);
         }
@@ -2110,20 +2233,22 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
-    // Dynamic perspective zoom-out as speed increases OR when high above slope (cliff drops!)
+    // Dynamic wide-angle perspective zoom-out on speed AND massive cliff drops!
     const baseAtP = getBaseSlopeY(player.x);
     const heightAbove = Math.max(0, baseAtP - player.y);
-    const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 360);
-    const airZoom = Math.min(0.28, heightAbove / 900);
-    const targetZoom = Math.max(0.58, Math.min(1.0, 1.0 - speedRatioZoom * 0.28 - airZoom));
-    camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * 3.5);
+    const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 420);
+    const airZoom = Math.min(0.56, heightAbove / 1150);
+    const targetZoom = Math.max(0.34, Math.min(1.0, 1.0 - speedRatioZoom * 0.24 - airZoom));
+    const zoomRate = targetZoom < camera.zoom ? 5.0 : 2.6; // Zoom out swiftly, zoom back in smoothly!
+    camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * zoomRate);
 
-    // Smooth camera follow (keeps player anchored nicely even when zoomed out!)
-    const lookAhead = 0.24 - (1 - camera.zoom) * 0.12;
+    // Frame BOTH player and lower landing slope clearly when falling off a giant cliff!
+    const lookAhead = 0.24 - (1 - camera.zoom) * 0.08;
+    const focusY = heightAbove > 200 ? player.y * 0.56 + baseAtP * 0.44 : player.y;
     const targetCamX = player.x - (viewW * lookAhead) / camera.zoom;
-    const targetCamY = player.y - (viewH * 0.50) / camera.zoom;
-    camera.x += (targetCamX - camera.x) * Math.min(1, dt * 5.8);
-    camera.y += (targetCamY - camera.y) * Math.min(1, dt * 4.5);
+    const targetCamY = focusY - (viewH * 0.50) / camera.zoom;
+    camera.x += (targetCamX - camera.x) * Math.min(1, dt * 6.0);
+    camera.y += (targetCamY - camera.y) * Math.min(1, dt * 5.0);
 
     updateHUD();
 
@@ -2140,6 +2265,7 @@
       player.iceShield = false;
       player.invuln = 1.0;
       sfxIce();
+      haptic([30, 20, 40]);
       spawnParticles(player.x, player.y - 22, 18, '#8be9fd', 190);
       addPopup(player.x, player.y - 52, '얼음 보호막 발동!', '#8be9fd');
       return;
@@ -2150,6 +2276,7 @@
     player.slowTimer = 1.1;
     camera.shake = 10;
     sfxHit();
+    haptic([65, 30, 85]);
     spawnParticles(player.x, player.y - 16, 14, '#ff595e', 170);
     addPopup(player.x, player.y - 50, label, '#ff595e');
     updateHUD();
@@ -2325,8 +2452,8 @@
   }
 
   function drawTerrain(night) {
-    const startX = Math.floor(camera.x - 160);
-    const endX = Math.floor(camera.x + viewW / Math.max(0.55, camera.zoom) + 220);
+    const startX = Math.floor(camera.x - 220);
+    const endX = Math.floor(camera.x + viewW / Math.max(0.32, camera.zoom) + 320);
     const slopeAngle = getSlopeAngle(camera.x + viewW * 0.3);
 
     // Background props rendered softly with atmospheric fade so foreground pops!
@@ -2342,11 +2469,14 @@
     }
     ctx.restore();
 
-    // Solid slope segments between gaps
+    // Split solid slope segments at BOTH gaps AND giant cliff drop steps (fixes seam glitches!)
     let segStart = startX;
     const sortedGaps = world.gaps
       .filter((g) => g.x + g.w > startX && g.x < endX)
       .sort((a, b) => a.x - b.x);
+    const activeDrops = (world.drops || [])
+      .filter((d) => d.startX > startX && d.startX < endX)
+      .sort((a, b) => a.startX - b.startX);
 
     const segments = [];
     for (const g of sortedGaps) {
@@ -2355,7 +2485,20 @@
     }
     if (segStart < endX) segments.push([segStart, endX]);
 
-    for (const [x1, x2] of segments) {
+    // Split any segment crossed by a big drop into clean left-cliff and right-terrace sub-segments
+    const cleanSegments = [];
+    for (const [a, b] of segments) {
+      let cur = a;
+      for (const d of activeDrops) {
+        if (d.startX > cur + 1 && d.startX < b - 1) {
+          cleanSegments.push([cur, d.startX - 0.5, true]);
+          cur = d.startX + 0.5;
+        }
+      }
+      cleanSegments.push([cur, b, false]);
+    }
+
+    for (const [x1, x2, hasCliffRight] of cleanSegments) {
       const step = 28;
       const pts = [];
       for (let sx = x1; sx < x2; sx += step) pts.push([sx, getBaseSlopeY(sx)]);
@@ -2366,8 +2509,8 @@
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1] + 26);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 26);
-      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 1200);
-      ctx.lineTo(pts[0][0], pts[0][1] + 1200);
+      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 1800);
+      ctx.lineTo(pts[0][0], pts[0][1] + 1800);
       ctx.closePath();
       ctx.fill();
 
@@ -2388,6 +2531,15 @@
       for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1] + 28);
       ctx.closePath();
       ctx.fill();
+
+      // Clean dramatic warning stake on cliff lip
+      if (hasCliffRight) {
+        const last = pts[pts.length - 1];
+        ctx.fillStyle = '#ff2e43';
+        ctx.fillRect(last[0] - 10, last[1] - 32, 8, 34);
+        ctx.fillStyle = '#ffd93d';
+        ctx.fillRect(last[0] - 14, last[1] - 42, 16, 12);
+      }
     }
 
     // Gap visuals by type: crevasse, sinkhole, hotspring, icelake
