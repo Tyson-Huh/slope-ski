@@ -51,6 +51,7 @@
   const commError = document.getElementById('comm-error');
   const communityList = document.getElementById('community-list');
   const chkGhost = document.getElementById('chk-ghost');
+  const mapSelector = document.getElementById('map-selector');
   const btnSound = document.getElementById('btn-sound');
   const btnShop = document.getElementById('btn-shop');
   const titleCoins = document.getElementById('title-coins');
@@ -749,11 +750,50 @@
   let bestScore = 0;
   let passedBest = false;
   let lbViewDiff = 'easy';
-  let currentMapTheme = 'snow'; // 'snow' | 'desert' (alternates each play!)
+  const ALL_MAPS = ['snow', 'desert', 'volcano', 'neon', 'moon'];
+  const MAP_META = {
+    snow: { icon: '❄', label: '설원', gravMult: 1.0, jumpMult: 1.0, shieldName: '얼음 보호막!', rushName: '무지개 광속 질주!', ground: ['#2d3f5e', '#1c2a44'], top: ['#eef6ff', '#c4daf0'], band: ['#b9d8f2', '#8aa8c8'], flake: 'rgba(255,255,255,' },
+    desert: { icon: '🏜', label: '사막', gravMult: 1.0, jumpMult: 1.0, shieldName: '생수 보호막!', rushName: '신기루 광속 질주!', ground: ['#b46f38', '#5c3c24'], top: ['#f6d28b', '#c29b61'], band: ['#dfb062', '#967140'], flake: 'rgba(246,210,139,' },
+    volcano: { icon: '🌋', label: '화산', gravMult: 1.0, jumpMult: 1.0, shieldName: '냉각수 보호막!', rushName: '마그마 부스터!', ground: ['#3b1d1d', '#241111'], top: ['#6b4238', '#422822'], band: ['#ff5a1f', '#b91c1c'], flake: 'rgba(255,140,66,' },
+    neon: { icon: '🌃', label: '네온', gravMult: 1.0, jumpMult: 1.0, shieldName: '네온 실드!', rushName: '하이퍼 질주!', ground: ['#1a1033', '#0f0a21'], top: ['#4c1d95', '#2e1065'], band: ['#22d3ee', '#06b6d4'], flake: 'rgba(92,225,230,' },
+    moon: { icon: '🌕', label: '달', gravMult: 0.72, jumpMult: 0.85, shieldName: '산소통 보호막!', rushName: '워프 드라이브!', ground: ['#334155', '#1e293b'], top: ['#cbd5e1', '#94a3b8'], band: ['#94a3b8', '#64748b'], flake: 'rgba(226,232,240,' }
+  };
+  let selectedMapMode = localStorage.getItem('slope_ski_map_mode') || 'random';
+  let currentMapTheme = 'snow';
+  let mapDeck = [];
+  function pickNextMap() {
+    if (selectedMapMode !== 'random' && MAP_META[selectedMapMode]) return selectedMapMode;
+    if (mapDeck.length === 0) {
+      mapDeck = [...ALL_MAPS].sort(() => Math.random() - 0.5);
+      if (mapDeck[mapDeck.length - 1] === currentMapTheme && mapDeck.length > 1) {
+        mapDeck.unshift(mapDeck.pop());
+      }
+    }
+    return mapDeck.pop();
+  }
+  function getMapGrav() {
+    return GRAVITY * (MAP_META[currentMapTheme] ? MAP_META[currentMapTheme].gravMult : 1.0);
+  }
+  function getMapJumpScale() {
+    return MAP_META[currentMapTheme] ? MAP_META[currentMapTheme].jumpMult : 1.0;
+  }
+
   let ghostEnabled = localStorage.getItem('slope_ski_ghost') !== '0';
-  let ghostData = null; // { name, x, score }
+  let ghostData = null; // { name, x, score, skinId }
   let lastTime = 0;
   let animTick = 0;
+
+  if (mapSelector) {
+    const chips = mapSelector.querySelectorAll('.map-chip');
+    chips.forEach((ch) => {
+      ch.classList.toggle('active', ch.dataset.map === selectedMapMode);
+      ch.addEventListener('click', () => {
+        selectedMapMode = ch.dataset.map || 'random';
+        localStorage.setItem('slope_ski_map_mode', selectedMapMode);
+        chips.forEach((c) => c.classList.toggle('active', c === ch));
+      });
+    });
+  }
 
   if (chkGhost) {
     chkGhost.checked = ghostEnabled;
@@ -805,6 +845,16 @@
     } catch (_) { return ''; }
   }
 
+  function isAdminUser() {
+    return !!(currentUser && currentUser.email && currentUser.email.toLowerCase() === 'hyt1218@gmail.com');
+  }
+
+  async function deleteCommunityPost(id) {
+    if (!sb || !isAdminUser()) return false;
+    const { error } = await sb.from('community_posts').delete().eq('id', id);
+    return !error;
+  }
+
   function renderCommunityPosts(rows) {
     if (!communityList) return;
     communityList.innerHTML = '';
@@ -812,28 +862,49 @@
       communityList.innerHTML = '<li><div class="comm-meta"><span class="comm-name">안내</span></div><div class="comm-text">첫 한마디를 남겨보세요!</div></li>';
       return;
     }
+    const admin = isAdminUser();
     for (const r of rows) {
       const li = document.createElement('li');
-      li.innerHTML = `
-        <div class="comm-meta">
-          <span class="comm-name">${escapeHtml(r.nickname || 'USER')}</span>
-          <span class="comm-time">${formatPostTime(r.created_at)}</span>
-        </div>
-        <div class="comm-text">${escapeHtml(r.message || '')}</div>
+      const meta = document.createElement('div');
+      meta.className = 'comm-meta';
+      meta.innerHTML = `
+        <span class="comm-name">${escapeHtml(r.nickname || 'USER')}</span>
+        <span class="comm-time">${formatPostTime(r.created_at)}</span>
       `;
+      if (admin && r.id) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'comm-del-btn';
+        del.textContent = '삭제';
+        del.addEventListener('click', async () => {
+          if (await deleteCommunityPost(r.id)) {
+            const refreshed = await fetchCommunityPosts();
+            renderCommunityPosts(refreshed);
+          }
+        });
+        meta.appendChild(del);
+      }
+      const txt = document.createElement('div');
+      txt.className = 'comm-text';
+      txt.textContent = r.message || '';
+      li.appendChild(meta);
+      li.appendChild(txt);
       communityList.appendChild(li);
     }
   }
 
-  // Basic profanity / abuse filter for leaderboard nicknames
+  // Strengthened profanity / abuse filter (strips spaces, symbols & zero-width chars!)
   const BAD_WORDS = [
-    '시발', '씨발', 'ㅅㅂ', 'ㅆㅂ', '병신', 'ㅂㅅ', '개새', '지랄', 'ㅈㄹ',
-    '존나', 'ㅈㄴ', '꺼져', '닥쳐', '미친', '보지', '자지', '섹스', '야동',
-    '창녀', '느금', '엠창', '니애미', '애미', '애비', '좆', 'fuck', 'shit',
-    'bitch', 'asshole', 'dick', 'pussy', 'porn', 'sex', 'nigger'
+    '시발', '씨발', '씨팔', '시팔', 'ㅅㅂ', 'ㅆㅂ', 'ㅅㅍ', 'ㅆㅍ', '병신', 'ㅂㅅ',
+    '개새끼', '개새', '새끼', 'ㅅㄲ', '지랄', 'ㅈㄹ', '존나', 'ㅈㄴ', '졸라',
+    '꺼져', '닥쳐', '미친', '보지', '자지', '섹스', '섹쓰', 'ㅅㅅ', '야동', '야설',
+    '창녀', '걸레', '느금', '엠창', '니애미', '애미', '애비', '좆', 'ㅈ같은', '씹',
+    'fuck', 'shit', 'bitch', 'asshole', 'dick', 'pussy', 'porn', 'sex', 'nigger', 'slut', 'whore'
   ];
   function isBadNickname(raw) {
-    const clean = raw.toLowerCase().replace(/\s+/g, '');
+    const clean = String(raw || '')
+      .toLowerCase()
+      .replace(/[\s._\-~`!@#$%^&*()+=[\]{}|;:'",<>?/\\0-9\u200B-\u200D\uFEFF]/g, '');
     return BAD_WORDS.some((w) => clean.includes(w));
   }
 
@@ -1064,25 +1135,36 @@
 
   function getTodLabel(t) {
     const p = getCyclePos(t);
-    const mapIcon = currentMapTheme === 'desert' ? '🏜' : '❄';
-    if (p < 0.32) return `${mapIcon} 낮`;
-    if (p < 0.47) return `${mapIcon} 노을`;
-    if (p < 0.84) return `${mapIcon} 밤`;
-    return `${mapIcon} 새벽`;
+    const meta = MAP_META[currentMapTheme] || MAP_META.snow;
+    if (currentMapTheme === 'neon') return `${meta.icon} ${meta.label}`;
+    if (currentMapTheme === 'moon') return `${meta.icon} ${meta.label}`;
+    if (p < 0.32) return `${meta.icon} 낮`;
+    if (p < 0.47) return `${meta.icon} 노을`;
+    if (p < 0.84) return `${meta.icon} 밤`;
+    return `${meta.icon} 새벽`;
   }
 
-  const DESERT_STOPS = [
-    { at: 0.0, top: [56, 138, 214], mid: [186, 208, 224], low: [248, 218, 160], mtn: [194, 138, 78], snow: [246, 206, 132] },
-    { at: 0.28, top: [72, 126, 198], mid: [228, 186, 136], low: [252, 206, 138], mtn: [184, 124, 68], snow: [244, 198, 120] },
-    { at: 0.42, top: [88, 44, 96], mid: [216, 98, 62], low: [252, 178, 92], mtn: [122, 62, 54], snow: [232, 164, 108] },
-    { at: 0.56, top: [18, 16, 46], mid: [38, 30, 68], low: [78, 56, 92], mtn: [58, 42, 64], snow: [168, 136, 104] },
-    { at: 0.82, top: [24, 22, 54], mid: [52, 42, 82], low: [96, 68, 98], mtn: [66, 48, 72], snow: [178, 146, 112] },
-    { at: 1.0, top: [56, 138, 214], mid: [186, 208, 224], low: [248, 218, 160], mtn: [194, 138, 78], snow: [246, 206, 132] }
+  const VOLCANO_STOPS = [
+    { at: 0.0, top: [46, 18, 22], mid: [122, 36, 26], low: [232, 102, 42], mtn: [62, 24, 24], snow: [255, 114, 52] },
+    { at: 0.5, top: [24, 10, 14], mid: [82, 22, 20], low: [176, 58, 32], mtn: [40, 16, 18], snow: [224, 78, 38] },
+    { at: 1.0, top: [46, 18, 22], mid: [122, 36, 26], low: [232, 102, 42], mtn: [62, 24, 24], snow: [255, 114, 52] }
+  ];
+  const NEON_STOPS = [
+    { at: 0.0, top: [12, 8, 36], mid: [34, 14, 72], low: [76, 29, 149], mtn: [28, 16, 62], snow: [34, 211, 238] },
+    { at: 1.0, top: [12, 8, 36], mid: [34, 14, 72], low: [76, 29, 149], mtn: [28, 16, 62], snow: [232, 121, 249] }
+  ];
+  const MOON_STOPS = [
+    { at: 0.0, top: [4, 6, 16], mid: [12, 18, 36], low: [24, 34, 58], mtn: [51, 65, 85], snow: [148, 163, 184] },
+    { at: 1.0, top: [4, 6, 16], mid: [12, 18, 36], low: [24, 34, 58], mtn: [51, 65, 85], snow: [148, 163, 184] }
   ];
 
   function getSkyPalette(t) {
     const p = getCyclePos(t);
-    const stops = currentMapTheme === 'desert' ? DESERT_STOPS : SKY_STOPS;
+    const stops = currentMapTheme === 'desert' ? DESERT_STOPS
+      : currentMapTheme === 'volcano' ? VOLCANO_STOPS
+      : currentMapTheme === 'neon' ? NEON_STOPS
+      : currentMapTheme === 'moon' ? MOON_STOPS
+      : SKY_STOPS;
     let a = stops[0];
     let b = stops[1];
     for (let i = 0; i < stops.length - 1; i++) {
@@ -1149,6 +1231,7 @@
               id: r.id || `${r.name}_${r.score}_${r.created_at}`,
               name: r.name || 'PLAYER',
               score: Number(r.score) || 0,
+              skinId: r.skin_id || 'basic',
               ts: r.created_at ? new Date(r.created_at).getTime() : Date.now()
             }));
           }
@@ -1178,7 +1261,8 @@
           body: JSON.stringify({
             difficulty: diff,
             name: entry.name,
-            score: entry.score
+            score: entry.score,
+            skin_id: profile.selected || 'basic'
           })
         });
         if (res.ok) {
@@ -1277,18 +1361,20 @@
         }
         world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false });
 
-        // Exact physics-matched coin arc along real launch trajectory!
+    // Exact physics-matched coin arc along real launch trajectory (uses active map gravity & jump scale!)
+        const mGrav = getMapGrav();
+        const mBoost = boost * getMapJumpScale();
         const rampVx = estVx * speedBoost;
         const launchX = cursor + rampW;
         const launchY = getBaseSlopeY(launchX) - rampH;
         const coinCount = tier === 3 ? 6 : tier === 2 ? 5 : 3;
-        const totalFlightT = Math.min(1.85, (2 * Math.abs(boost)) / GRAVITY * 0.92);
+        const totalFlightT = Math.min(1.85, (2 * Math.abs(mBoost)) / mGrav * 0.92);
         const landingDist = rampVx * totalFlightT;
         for (let i = 0; i < coinCount; i++) {
           const frac = (i + 0.6) / (coinCount + 0.35);
           const ft = frac * totalFlightT;
           const cx = launchX + rampVx * ft;
-          const cy = launchY + boost * ft + 0.5 * GRAVITY * ft * ft - 20;
+          const cy = launchY + mBoost * ft + 0.5 * mGrav * ft * ft - 20;
           world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
         }
 
@@ -1495,8 +1581,8 @@
   function startGame(diff) {
     ensureAudio();
     difficulty = diff;
-    // Automatically pick / alternate map theme each play (snow <-> desert)!
-    currentMapTheme = currentMapTheme === 'snow' ? 'desert' : 'snow';
+    // Pick next map from shuffled 5-map deck (or user's selected map!)
+    currentMapTheme = pickNextMap();
     elapsedTime = 0;
     maxSpeedKmh = 0;
     particles = [];
@@ -1551,7 +1637,7 @@
         const sorted = [...list].sort((a, b) => b.score - a.score || a.ts - b.ts);
         const top = sorted[0];
         bestScore = Number(top.score) || 0;
-        ghostData = { name: top.name || '1등', score: bestScore, x: 180 };
+        ghostData = { name: top.name || '1등', score: bestScore, skinId: top.skinId || 'basic', x: 180 };
       } else {
         bestScore = 0;
       }
@@ -1770,7 +1856,7 @@
 
   function launchFromRamp(ramp) {
     ramp.used = true;
-    player.vy = ramp.boost || RAMP_BOOST;
+    player.vy = (ramp.boost || RAMP_BOOST) * getMapJumpScale();
     player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime)) * (ramp.speedBoost || 1.05);
     player.onGround = false;
     player.angVel = 0;
@@ -1791,8 +1877,8 @@
       launchFromRamp(ramp);
       return;
     }
-    // Preserve horizontal momentum (inertia!) when jumping
-    player.vy = JUMP_VEL;
+    // Preserve horizontal momentum (inertia!) when jumping (scaled safely for Moon low-gravity!)
+    player.vy = JUMP_VEL * getMapJumpScale();
     player.onGround = false;
     player.angVel = 0;
     player.airAccumAngle = 0;
@@ -2191,7 +2277,8 @@
       // On giant cliff drops, use gentler glide gravity so player gets 2-3s of hang time
       // while horizontal forward momentum (player.vx) continues separately!
       const isDeepDrop = heightBelowNow > 220;
-      const effGrav = isDeepDrop ? GRAVITY * 0.48 : GRAVITY;
+      const baseMapGrav = getMapGrav();
+      const effGrav = isDeepDrop ? baseMapGrav * 0.48 : baseMapGrav;
       player.vy += effGrav * dt;
       if (isDeepDrop && player.vy > 480) player.vy = 480;
       player.y += player.vy * dt;
@@ -2379,14 +2466,16 @@
           player.iceShield = true;
           sfxIce();
           haptic([30, 20, 40]);
-          addPopup(pw.x, pw.y - 26, currentMapTheme === 'desert' ? '생수 보호막! 1회 무적' : '얼음 보호막! 1회 무적', '#8be9fd');
+          const meta = MAP_META[currentMapTheme] || MAP_META.snow;
+          addPopup(pw.x, pw.y - 26, `${meta.shieldName} 1회 무적`, '#8be9fd');
           spawnParticles(pw.x, pw.y, 14, '#8be9fd', 150);
         } else {
           player.rainbowTimer = 10.0;
           player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * 2.0);
           sfxClear();
           haptic([40, 20, 40, 20, 70]);
-          addPopup(pw.x, pw.y - 28, currentMapTheme === 'desert' ? '신기루 광속 질주! 10초 무적' : '무지개 광속 질주! 10초 무적', '#ffd93d');
+          const meta = MAP_META[currentMapTheme] || MAP_META.snow;
+          addPopup(pw.x, pw.y - 28, `${meta.rushName} 10초 무적`, '#ffd93d');
           spawnParticles(pw.x, pw.y, 20, '#ff6bff', 200);
         }
       }
@@ -2690,10 +2779,10 @@
       for (let sx = x1; sx < x2; sx += step) pts.push([sx, getBaseSlopeY(sx)]);
       pts.push([x2, getBaseSlopeY(x2)]);
 
-      // Deep ground/rock (theme-aware: snow vs desert!)
-      ctx.fillStyle = currentMapTheme === 'desert'
-        ? (night > 0.5 ? '#5c3c24' : '#b46f38')
-        : (night > 0.5 ? '#1c2a44' : '#2d3f5e');
+      // Theme-aware ground/surface/shadow band across all 5 maps!
+      const mm = MAP_META[currentMapTheme] || MAP_META.snow;
+      const ni = night > 0.5 ? 1 : 0;
+      ctx.fillStyle = mm.ground[ni];
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1] + 26);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 26);
@@ -2702,10 +2791,7 @@
       ctx.closePath();
       ctx.fill();
 
-      // Top surface (white snow vs golden sand!)
-      ctx.fillStyle = currentMapTheme === 'desert'
-        ? (night > 0.5 ? '#c29b61' : '#f6d28b')
-        : (night > 0.5 ? '#c4daf0' : '#eef6ff');
+      ctx.fillStyle = mm.top[ni];
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
@@ -2713,10 +2799,7 @@
       ctx.closePath();
       ctx.fill();
 
-      // Shadow band
-      ctx.fillStyle = currentMapTheme === 'desert'
-        ? (night > 0.5 ? '#967140' : '#dfb062')
-        : (night > 0.5 ? '#8aa8c8' : '#b9d8f2');
+      ctx.fillStyle = mm.band[ni];
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1] + 18);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 18);
@@ -3167,17 +3250,18 @@
       drawTerrain(night);
       drawCoins();
 
-      // Render #1 Ghost Rider if checkbox is enabled!
+      // Render ACTUAL #1 Ghost Rider skin + floating crown nickname!
       if (ghostEnabled && ghostData && state === 'playing') {
         const gx = ghostData.x;
         const gy = getBaseSlopeY(gx);
         const ga = getSlopeAngle(gx);
+        const ghostSkin = SKINS.find((s) => s.id === ghostData.skinId) || SKINS[0];
         ctx.save();
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = 0.45;
         ctx.translate(gx, gy);
         ctx.rotate(ga);
         ctx.scale(1.12, 1.12);
-        drawSkinCharacter(ctx, SKINS[0], Math.sin(animTick * 14) * 2);
+        drawSkinCharacter(ctx, ghostSkin, Math.sin(animTick * 14) * 2);
         ctx.restore();
         // Floating crown & nickname above ghost!
         ctx.save();
@@ -3233,11 +3317,10 @@
       ctx.fill();
     }
 
-    // Foreground falling snow (or warm desert sand grains!)
+    // Foreground ambient particles (theme-aware across all 5 maps!)
+    const fMeta = MAP_META[currentMapTheme] || MAP_META.snow;
     for (const s of snowFlakes) {
-      ctx.fillStyle = currentMapTheme === 'desert'
-        ? `rgba(246, 210, 139, ${s.alpha * 0.7})`
-        : `rgba(255, 255, 255, ${s.alpha})`;
+      ctx.fillStyle = `${fMeta.flake}${(s.alpha * 0.78).toFixed(2)})`;
       ctx.fillRect(s.x, s.y, s.size, s.size);
     }
 
