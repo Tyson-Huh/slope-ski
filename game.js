@@ -1147,82 +1147,80 @@
   }
 
   function drawTree(screenX, screenY, scale) {
-    const w = Math.floor(30 * scale);
-    const h = Math.floor(54 * scale);
-    // Sink trunk slightly into slope so zero gap shows on diagonal snow
-    ctx.fillStyle = '#5c3a21';
-    ctx.fillRect(screenX - Math.floor(w * 0.18), screenY - Math.floor(h * 0.25), Math.floor(w * 0.36), Math.floor(h * 0.28) + 12);
-    ctx.fillStyle = '#1f5e4b';
+    const w = Math.floor(26 * scale);
+    const h = Math.floor(46 * scale);
+    // Muted distant pine so it never competes with foreground obstacles
+    ctx.fillStyle = '#4c5966';
+    ctx.fillRect(screenX - Math.floor(w * 0.16), screenY - Math.floor(h * 0.25), Math.floor(w * 0.32), Math.floor(h * 0.28) + 12);
+    ctx.fillStyle = '#4d7370';
     ctx.fillRect(screenX - w * 0.6, screenY - h * 0.48, w * 1.2, h * 0.26);
     ctx.fillRect(screenX - w * 0.45, screenY - h * 0.72, w * 0.9, h * 0.28);
     ctx.fillRect(screenX - w * 0.28, screenY - h * 0.95, w * 0.56, h * 0.26);
-    ctx.fillStyle = '#e8f4ff';
+    ctx.fillStyle = '#d4e2ee';
     ctx.fillRect(screenX - w * 0.28, screenY - h * 0.98, w * 0.56, h * 0.08);
     ctx.fillRect(screenX - w * 0.45, screenY - h * 0.74, w * 0.9, h * 0.06);
   }
 
   function drawBgHouse(x, y, scale, night, slopeAngle) {
-    const w = Math.floor(62 * scale);
-    const h = Math.floor(36 * scale);
+    // Distinct muted silhouette cabin so it cannot be confused with obstacle houses
+    const w = Math.floor(46 * scale);
+    const h = Math.floor(26 * scale);
     ctx.save();
     ctx.translate(x, y + 3);
     ctx.rotate(slopeAngle);
     const ox = -w * 0.5;
     // Chimney
-    ctx.fillStyle = '#5c4b45';
-    ctx.fillRect(ox + w * 0.7, -h - 18 * scale, 10 * scale, 22 * scale);
+    ctx.fillStyle = '#5c6673';
+    ctx.fillRect(ox + w * 0.7, -h - 14 * scale, 8 * scale, 16 * scale);
     // Smoke puffs
-    const smokeOff = (animTick * 24) % 28;
-    ctx.fillStyle = 'rgba(235, 240, 250, 0.55)';
-    ctx.fillRect(ox + w * 0.72 - smokeOff * 0.4, -h - 24 * scale - smokeOff, 8 * scale, 8 * scale);
+    const smokeOff = (animTick * 20) % 24;
+    ctx.fillStyle = 'rgba(220, 230, 242, 0.35)';
+    ctx.fillRect(ox + w * 0.72 - smokeOff * 0.4, -h - 18 * scale - smokeOff, 6 * scale, 6 * scale);
 
-    // Body (slightly extended down +6px into snow so it sits firmly flush)
-    ctx.fillStyle = '#6e4526';
+    // Muted body
+    ctx.fillStyle = '#6d7580';
     ctx.fillRect(ox, -h, w, h + 6);
-    // Roof
-    ctx.fillStyle = '#8e2d24';
+    // Muted slate roof (not bright red!)
+    ctx.fillStyle = '#4e5866';
     ctx.beginPath();
-    ctx.moveTo(ox - 6, -h);
-    ctx.lineTo(ox + w * 0.5, -h - 24 * scale);
-    ctx.lineTo(ox + w + 6, -h);
+    ctx.moveTo(ox - 4, -h);
+    ctx.lineTo(ox + w * 0.5, -h - 18 * scale);
+    ctx.lineTo(ox + w + 4, -h);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#eef6ff';
+    ctx.fillStyle = '#d4e2ee';
     ctx.beginPath();
-    ctx.moveTo(ox - 6, -h);
-    ctx.lineTo(ox + w * 0.5, -h - 24 * scale);
-    ctx.lineTo(ox + w * 0.5, -h - 16 * scale);
-    ctx.lineTo(ox + 4, -h);
+    ctx.moveTo(ox - 4, -h);
+    ctx.lineTo(ox + w * 0.5, -h - 18 * scale);
+    ctx.lineTo(ox + w * 0.5, -h - 12 * scale);
+    ctx.lineTo(ox + 3, -h);
     ctx.closePath();
     ctx.fill();
-    // Warm lit window (brighter at night)
-    ctx.fillStyle = night > 0.25 ? '#ffe46b' : '#a9d0f5';
-    ctx.fillRect(ox + w * 0.18, -h * 0.65, 12 * scale, 12 * scale);
-    ctx.fillRect(ox + w * 0.62, -h * 0.65, 12 * scale, 12 * scale);
+    // Soft distant window
+    ctx.fillStyle = night > 0.25 ? '#c7b87a' : '#8ea4b8';
+    ctx.fillRect(ox + w * 0.18, -h * 0.65, 9 * scale, 9 * scale);
+    ctx.fillRect(ox + w * 0.62, -h * 0.65, 9 * scale, 9 * scale);
     ctx.restore();
   }
 
   function drawBgBear(x, y, scale, phase, slopeAngle) {
-    const s = Math.max(2, Math.round(4 * scale));
+    const s = Math.max(2, Math.round(3.5 * scale));
     const bob = Math.sin(animTick * 3 + phase) > 0 ? 0 : -s;
     ctx.save();
     ctx.translate(x, y + 3);
     ctx.rotate(slopeAngle);
-    // Standing brown pixel bear firmly planted on slope
-    ctx.fillStyle = '#4f2f1d';
+    // Softer muted brown bear so it clearly reads as background scenery
+    ctx.fillStyle = '#6c625e';
     ctx.fillRect(-s * 2, -s * 7, s * 5, s * 5);
     ctx.fillRect(-s * 2, -s * 2, s * 2, s * 2 + 4);
     ctx.fillRect(s, -s * 2, s * 2, s * 2 + 4);
-    // Head & ears
     ctx.fillRect(-s * 1.5, -s * 10, s * 4, s * 3);
     ctx.fillRect(-s * 2, -s * 11, s, s);
     ctx.fillRect(s * 2, -s * 11, s, s);
-    // Waving paw
     ctx.fillRect(s * 3, -s * 7 + bob, s * 1.5, s * 3);
-    // Snout & eyes
-    ctx.fillStyle = '#a87d5b';
+    ctx.fillStyle = '#9b918c';
     ctx.fillRect(-s * 0.5, -s * 8.8, s * 2, s * 1.5);
-    ctx.fillStyle = '#111';
+    ctx.fillStyle = '#333';
     ctx.fillRect(-s, -s * 9.5, Math.max(2, s * 0.5), Math.max(2, s * 0.5));
     ctx.fillRect(s * 1.2, -s * 9.5, Math.max(2, s * 0.5), Math.max(2, s * 0.5));
     ctx.restore();
@@ -1233,15 +1231,18 @@
     const endX = Math.floor(camera.x + viewW + 140);
     const slopeAngle = Math.atan(world.slopeRate);
 
-    // Background props anchored flush to the slope
+    // Background props rendered softly with atmospheric fade so foreground pops!
+    ctx.save();
+    ctx.globalAlpha = night > 0.45 ? 0.52 : 0.44;
     for (const bp of world.bgProps) {
       if (bp.x < startX - 100 || bp.x > endX + 100) continue;
       if (isInGap(bp.x)) continue;
-      const by = getBaseSlopeY(bp.x);
+      const by = getBaseSlopeY(bp.x) - 4;
       if (bp.type === 'tree') drawTree(bp.x, by, bp.scale);
       else if (bp.type === 'bgHouse') drawBgHouse(bp.x, by, bp.scale, night, slopeAngle);
       else if (bp.type === 'bear') drawBgBear(bp.x, by, bp.scale, bp.phase, slopeAngle);
     }
+    ctx.restore();
 
     // Solid slope segments between gaps
     let segStart = startX;
@@ -1347,55 +1348,101 @@
     ctx.rotate(slopeAngle);
     const ox = -obs.w * 0.5;
 
+    // Ground contact shadow (crisp separation from snow)
+    ctx.fillStyle = 'rgba(15, 22, 40, 0.42)';
+    ctx.fillRect(ox - 5, -3, obs.w + 10, 7);
+
+    // Bold dark outline color for unmistakable foreground pop
+    ctx.strokeStyle = '#111625';
+    ctx.lineWidth = 3;
+
     if (obs.type === 'sandbag') {
-      ctx.fillStyle = '#c2a370';
-      ctx.fillRect(ox, -14, 26, 17);
-      ctx.fillRect(ox + 22, -14, 26, 17);
-      ctx.fillRect(ox + 11, -26, 26, 14);
-      ctx.strokeStyle = '#6e5633';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(ox, -14, 26, 14);
-      ctx.strokeRect(ox + 22, -14, 26, 14);
-      ctx.strokeRect(ox + 11, -26, 26, 14);
-    } else if (obs.type === 'snowman') {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(ox + 4, -22, 28, 25);
-      ctx.fillRect(ox + 8, -40, 20, 18);
+      // High-contrast orange/sand barricade bags + hazard stripe
+      ctx.fillStyle = '#e09b3d';
+      ctx.fillRect(ox, -15, 26, 18);
+      ctx.fillRect(ox + 22, -15, 26, 18);
+      ctx.fillRect(ox + 11, -28, 26, 15);
+      ctx.strokeRect(ox, -15, 26, 18);
+      ctx.strokeRect(ox + 22, -15, 26, 18);
+      ctx.strokeRect(ox + 11, -28, 26, 15);
+      // Hazard stripe highlight on front edge
       ctx.fillStyle = '#ff595e';
-      ctx.fillRect(ox + 6, -24, 24, 5);
+      ctx.fillRect(ox + 2, -12, 8, 5);
+      ctx.fillStyle = '#ffd93d';
+      ctx.fillRect(ox + 14, -24, 20, 4);
+    } else if (obs.type === 'snowman') {
+      // Thick outline so white snowman pops loudly off white snow!
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ox + 4, -22, 28, 24);
+      ctx.strokeRect(ox + 4, -22, 28, 24);
+      ctx.fillRect(ox + 8, -40, 20, 18);
+      ctx.strokeRect(ox + 8, -40, 20, 18);
+      // Vivid red scarf + hat ribbon
+      ctx.fillStyle = '#ff2e43';
+      ctx.fillRect(ox + 5, -25, 26, 6);
       ctx.fillStyle = '#111111';
       ctx.fillRect(ox + 13, -34, 3, 3);
       ctx.fillRect(ox + 20, -34, 3, 3);
-      ctx.fillStyle = '#ff8c42';
-      ctx.fillRect(ox + 16, -30, 8, 4);
-      ctx.fillStyle = '#1e2a4a';
-      ctx.fillRect(ox + 6, -44, 24, 4);
-      ctx.fillRect(ox + 10, -54, 16, 10);
+      ctx.fillStyle = '#ff7b00';
+      ctx.fillRect(ox + 16, -31, 10, 4);
+      // Tall dark top hat
+      ctx.fillStyle = '#151b2e';
+      ctx.fillRect(ox + 5, -45, 26, 5);
+      ctx.fillRect(ox + 9, -56, 18, 11);
+      ctx.fillStyle = '#ff2e43';
+      ctx.fillRect(ox + 9, -48, 18, 3);
     } else {
-      ctx.fillStyle = '#8b522a';
+      // High-contrast obstacle cabin with bold crimson roof & outline
+      ctx.fillStyle = '#9e5420';
       ctx.fillRect(ox, -36, obs.w, 42);
+      ctx.strokeRect(ox, -36, obs.w, 42);
       ctx.fillStyle = '#4a2912';
       ctx.fillRect(ox + 12, -22, 16, 24);
       ctx.fillStyle = night > 0.2 ? '#ffe46b' : '#ffd93d';
       ctx.fillRect(ox + 40, -26, 18, 16);
-      ctx.strokeStyle = '#4a2912';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#111625';
+      ctx.lineWidth = 2.5;
       ctx.strokeRect(ox + 40, -26, 18, 16);
-      ctx.fillStyle = '#b83227';
+      // Vivid crimson roof with crisp dark border
+      ctx.fillStyle = '#e02f36';
       ctx.beginPath();
-      ctx.moveTo(ox - 6, -36);
-      ctx.lineTo(0, -64);
-      ctx.lineTo(obs.w * 0.5 + 6, -36);
+      ctx.moveTo(ox - 7, -36);
+      ctx.lineTo(0, -66);
+      ctx.lineTo(obs.w * 0.5 + 7, -36);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = '#111625';
+      ctx.lineWidth = 3;
+      ctx.stroke();
       ctx.fillStyle = '#f4f9ff';
       ctx.beginPath();
-      ctx.moveTo(ox - 6, -36);
+      ctx.moveTo(ox - 5, -37);
       ctx.lineTo(0, -64);
       ctx.lineTo(0, -54);
-      ctx.lineTo(ox + 6, -36);
+      ctx.lineTo(ox + 7, -37);
       ctx.closePath();
       ctx.fill();
+      // Small yellow/black warning bumper on front bottom corner
+      ctx.fillStyle = '#ffd93d';
+      ctx.fillRect(ox - 3, -12, 10, 12);
+      ctx.fillStyle = '#111625';
+      ctx.fillRect(ox - 3, -12, 10, 4);
+      ctx.fillRect(ox - 3, -4, 10, 4);
+    }
+
+    // Subtle pulsing "!" warning marker when obstacle is approaching player
+    const distToPlayer = obs.x - player.x;
+    if (!obs.hit && distToPlayer > -10 && distToPlayer < 420) {
+      const topY = obs.type === 'house' ? -82 : obs.type === 'snowman' ? -72 : -46;
+      const bounce = Math.sin(animTick * 12) * 3;
+      ctx.fillStyle = '#ff2e43';
+      ctx.fillRect(-9, topY - 14 + bounce, 18, 18);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-9, topY - 14 + bounce, 18, 18);
+      ctx.fillStyle = '#ffd93d';
+      ctx.fillRect(-2, topY - 11 + bounce, 4, 8);
+      ctx.fillRect(-2, topY - 1 + bounce, 4, 3);
     }
 
     ctx.restore();
