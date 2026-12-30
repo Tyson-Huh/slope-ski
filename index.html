@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>슬로프 스키</title>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div id="game-wrapper">
@@ -27,16 +27,17 @@
           <div class="hud-box">
             <div class="hud-label">SCORE</div>
             <div id="hud-score" class="hud-value">0</div>
+            <div id="hud-combo" class="hud-combo hidden">x1.0</div>
           </div>
           <div class="hud-box hud-center">
             <div class="hud-meta-row">
               <span id="hud-diff" class="hud-badge">EASY</span>
               <span id="hud-time-of-day" class="hud-tod">☀ DAY</span>
             </div>
-            <div id="hud-speed" class="hud-sub">32 km/h · 00:00</div>
+            <div id="hud-speed" class="hud-sub">24 km/h · 00:00</div>
           </div>
           <div class="hud-box hud-right">
-            <div class="hud-label">HP</div>
+            <div class="hud-label">HP <button id="hud-sound-btn" class="hud-mini-btn" type="button" aria-label="사운드">🔊</button></div>
             <div id="hud-hp" class="hud-hearts">♥♥♥</div>
           </div>
         </div>
@@ -77,8 +78,24 @@
         <div class="title-sub-info">
           <span>이지: 약 10분 완주 코스</span> · <span>노말: 약 20분 도전 코스</span>
         </div>
-        <button id="btn-sound" class="sound-toggle" type="button">🔊 사운드 ON</button>
-        <div class="key-guide">PC: ←/A (백플립) · →/D (프런트플립) · Space (점프)</div>
+        <div class="title-tools">
+          <button id="btn-shop" class="pixel-btn btn-shop" type="button">👕 스킨 상점 (<span id="title-coins">0</span>C)</button>
+          <button id="btn-sound" class="sound-toggle" type="button">🔊 사운드 ON</button>
+        </div>
+        <div class="key-guide">PC: ←/A (백플립) · Space/↑ (점프) · →/D (프런트플립)</div>
+      </div>
+    </div>
+
+    <!-- 스킨 상점 모달 -->
+    <div id="shop-screen" class="overlay hidden">
+      <div class="pixel-panel shop-panel">
+        <div class="shop-header">
+          <h2 class="shop-title">스킨 상점</h2>
+          <div class="coin-pill">🪙 <span id="shop-coins">0</span> C</div>
+        </div>
+        <p class="shop-note">점수의 10%가 코인으로 적립됩니다! (현재 기기 자동 저장)</p>
+        <div id="skin-grid" class="skin-grid"></div>
+        <button id="btn-close-shop" class="pixel-btn btn-secondary" type="button">닫기</button>
       </div>
     </div>
 
@@ -88,6 +105,7 @@
         <div id="result-badge" class="result-badge">RUN CLEAR!</div>
         <h2 id="result-title" class="result-title">완주 성공!</h2>
         <div class="result-meta" id="result-meta">주행 시간 00:00 · 최고 0 km/h · 진행 0.0%</div>
+        <div class="coin-reward" id="coin-reward">🪙 +0 코인 적립 (보유 0C)</div>
 
         <div class="result-stats">
           <div class="stat-item">
@@ -140,6 +158,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=5"></script>
+  <script src="game.js?v=6"></script>
 </body>
 </html>
