@@ -1371,6 +1371,76 @@
     streamWorldAhead(2400);
   }
 
+  function isOverCliffDrop(x) {
+    if (!world || !world.drops) return false;
+    for (const d of world.drops) {
+      if (x >= d.startX - 10 && x <= d.startX + 1150) return true;
+    }
+    return false;
+  }
+
+  function buildBallisticArcPoints(startX, startY, vx, vy, grav, maxT) {
+    const pts = [];
+    const step = 1 / 60;
+    let x = startX;
+    let y = startY;
+    let curVy = vy;
+    for (let t = 0; t <= maxT; t += step) {
+      curVy += grav * step;
+      x += vx * step;
+      y += curVy * step;
+      const gy = getBaseSlopeY(x);
+      if (t > 0.12 && y >= gy) {
+        pts.push({ x, y: gy });
+        break;
+      }
+      pts.push({ x, y });
+    }
+    return pts;
+  }
+
+  function placeRampCoinArc(ramp, launchX, launchY, vx, vy) {
+    if (!world || !ramp) return 600;
+    const mGrav = getMapGrav();
+    const maxT = Math.min(2.6, Math.max(1.2, (2.4 * Math.abs(vy)) / mGrav + 0.55));
+    const arcPts = buildBallisticArcPoints(launchX, launchY, Math.max(180, vx), vy, mGrav, maxT);
+    const coinCount = ramp.tier === 3 ? 6 : ramp.tier === 2 ? 5 : 3;
+    const existing = world.coins.filter((c) => c.rampId === ramp.id && !c.got);
+
+    if (existing.length > 0 && arcPts.length > 4) {
+      for (let i = 0; i < existing.length; i++) {
+        const frac = (i + 0.7) / (existing.length + 0.55);
+        const idx = Math.min(arcPts.length - 1, Math.max(1, Math.floor(frac * (arcPts.length - 1))));
+        existing[i].x = arcPts[idx].x;
+        existing[i].y = arcPts[idx].y - 18;
+      }
+    } else if (arcPts.length > 4) {
+      for (let i = 0; i < coinCount; i++) {
+        const frac = (i + 0.7) / (coinCount + 0.55);
+        const idx = Math.min(arcPts.length - 1, Math.max(1, Math.floor(frac * (arcPts.length - 1))));
+        world.coins.push({ id: world.idCounter++, rampId: ramp.id, x: arcPts[idx].x, y: arcPts[idx].y - 18, got: false });
+      }
+    }
+    return arcPts.length > 0 ? arcPts[arcPts.length - 1].x - launchX : 500;
+  }
+
+  function getBaseZoom() {
+    if (viewH < 480) {
+      // Short landscape phones (e.g. 844x390)
+      return Math.max(0.46, Math.min(0.64, viewH / 640));
+    }
+    if (viewW < 640 && viewH > viewW * 1.2) {
+      // Portrait phones (e.g. 390x844)
+      return 0.62;
+    }
+    if (viewW < 1100) {
+      // Foldables (4:3 / near-square) & tablets
+      return Math.max(0.62, Math.min(0.78, Math.min(viewW / 1080, viewH / 760)));
+    }
+    // Desktop widescreen
+    return 0.78;
+  }
+
   function streamWorldAhead(targetX) {
     if (!world) return;
     const diff = world.diff;
@@ -1424,24 +1494,15 @@
           boost = -675;
           speedBoost = 1.09;
         }
-        world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false });
+        const rampObj = { id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false };
+        world.ramps.push(rampObj);
 
-    // Exact physics-matched coin arc along real launch trajectory (uses active map gravity & jump scale!)
-        const mGrav = getMapGrav();
+        // Exact physics-matched coin arc simulated step-by-step along the real slope & map gravity!
         const mBoost = boost * getMapJumpScale();
         const rampVx = estVx * speedBoost;
         const launchX = cursor + rampW;
         const launchY = getBaseSlopeY(launchX) - rampH;
-        const coinCount = tier === 3 ? 6 : tier === 2 ? 5 : 3;
-        const totalFlightT = Math.min(1.85, (2 * Math.abs(mBoost)) / mGrav * 0.92);
-        const landingDist = rampVx * totalFlightT;
-        for (let i = 0; i < coinCount; i++) {
-          const frac = (i + 0.6) / (coinCount + 0.35);
-          const ft = frac * totalFlightT;
-          const cx = launchX + rampVx * ft;
-          const cy = launchY + mBoost * ft + 0.5 * mGrav * ft * ft - 20;
-          world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
-        }
+        const landingDist = placeRampCoinArc(rampObj, launchX, launchY, rampVx, mBoost);
 
         // Mid/late-course sneaky HEART trap right past ramp lip!
         for (let hi = 0; hi < world.heartTargets.length; hi++) {
@@ -1728,10 +1789,10 @@
       if (hudBestScore) hudBestScore.textContent = String(bestScore);
     }).catch(() => {});
 
-    // Start with a wider perspective so upcoming obstacles are always clearly visible
-    camera.zoom = viewW < 640 ? 0.62 : 0.76;
+    // Start with a wider perspective adapted to portrait, landscape, foldable & desktop screens
+    camera.zoom = getBaseZoom();
     camera.x = player.x - (viewW * 0.16) / camera.zoom;
-    camera.y = player.y - (viewH * 0.50) / camera.zoom;
+    camera.y = player.y - (viewH * (viewH < 480 ? 0.52 : 0.48)) / camera.zoom;
 
     state = 'playing';
     titleScreen.classList.add('hidden');
@@ -1944,6 +2005,8 @@
     ramp.used = true;
     player.vy = (ramp.boost || RAMP_BOOST) * getMapJumpScale();
     player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime)) * (ramp.speedBoost || 1.05);
+    // Re-align this ramp's uncollected coins to the player's ACTUAL launch speed & trajectory!
+    placeRampCoinArc(ramp, player.x, player.y, player.vx, player.vy);
     player.onGround = false;
     player.angVel = 0;
     player.airAccumAngle = 0;
@@ -2352,9 +2415,14 @@
         ghostData.angle = (f0[3] + (f1[3] - f0[3]) * t) / 100;
         ghostData.hit = f0[4] === 1;
       } else {
-        // Legacy record without recorded replay: pixel-accurate ramp climbing + ballistic jump + cliff glide!
-        const ghostSpeed = BASE_SPEED[difficulty] * (1 + Math.min(0.65, elapsedTime / 520)) * 1.04;
-        ghostData.x = 180 + elapsedTime * ghostSpeed;
+        // Legacy record without recorded replay: match player's difficulty speed curve with gentle competitive pacing
+        // so a clean run stays neck-and-neck instead of drifting endlessly off-screen!
+        const baseGhostSpd = BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime);
+        const targetLeadX = player.x + 110;
+        const gapToTarget = targetLeadX - ghostData.x;
+        const paceAdj = Math.max(-baseGhostSpd * 0.08, Math.min(baseGhostSpd * 0.06, gapToTarget * 0.32));
+        ghostData.x += (baseGhostSpd + paceAdj) * dt;
+        const ghostSpeed = baseGhostSpd;
         const gx = ghostData.x;
         let gDy = 0;
         let gAngle = getSlopeAngle(gx);
@@ -2481,9 +2549,8 @@
     } else {
       const groundBelowNow = getBaseSlopeY(player.x);
       const heightBelowNow = groundBelowNow - player.y;
-      // On giant cliff drops, use gentler glide gravity so player gets 2-3s of hang time
-      // while horizontal forward momentum (player.vx) continues separately!
-      const isDeepDrop = heightBelowNow > 220;
+      // Only apply gentler cliff-glide gravity on REAL giant cliff drops (never on normal 2x/3x jump ramps!)
+      const isDeepDrop = heightBelowNow > 520 || (heightBelowNow > 180 && isOverCliffDrop(player.x));
       const baseMapGrav = getMapGrav();
       const effGrav = isDeepDrop ? baseMapGrav * 0.48 : baseMapGrav;
       player.vy += effGrav * dt;
@@ -2706,10 +2773,10 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
-    // Dynamic wide-angle perspective zoom-out (wider default + zooms further on speed & cliff drops!)
+    // Dynamic wide-angle perspective zoom-out (responsive across portrait, landscape, foldable & desktop!)
     const baseAtP = getBaseSlopeY(player.x);
     const heightAbove = Math.max(0, baseAtP - player.y);
-    const defaultZoom = viewW < 640 ? 0.62 : 0.76;
+    const defaultZoom = getBaseZoom();
     const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 480);
     const airZoom = Math.min(0.42, heightAbove / 1150);
     const targetZoom = Math.max(0.32, Math.min(defaultZoom, defaultZoom - speedRatioZoom * 0.16 - airZoom));
@@ -2717,10 +2784,11 @@
     camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * zoomRate);
 
     // Keep player positioned on the left (16% across screen) so 84% shows upcoming slope!
-    const lookAhead = 0.16;
+    const lookAhead = viewW < 640 ? 0.16 : 0.18;
     const focusY = heightAbove > 200 ? player.y * 0.56 + baseAtP * 0.44 : player.y;
+    const playerYFrac = viewH < 480 ? 0.52 : 0.48;
     const targetCamX = player.x - (viewW * lookAhead) / camera.zoom;
-    const targetCamY = focusY - (viewH * 0.48) / camera.zoom;
+    const targetCamY = focusY - (viewH * playerYFrac) / camera.zoom;
     camera.x += (targetCamX - camera.x) * Math.min(1, dt * 6.0);
     camera.y += (targetCamY - camera.y) * Math.min(1, dt * 5.0);
 
@@ -2789,9 +2857,9 @@
       }
     }
 
-    // Sun / Moon arc (kept clear of mobile status bar / HUD)
+    // Sun / Moon arc (kept clear of mobile status bar / HUD in both portrait & landscape)
     const isTallMobile = viewH > viewW * 1.2;
-    const skyObjBaseY = isTallMobile ? Math.max(195, viewH * 0.23) : 64;
+    const skyObjBaseY = viewH < 480 ? 96 : isTallMobile ? Math.max(195, viewH * 0.23) : Math.max(135, viewH * 0.18);
     const p = getCyclePos(timeVal);
     if (night < 0.7) {
       // Sun
@@ -3027,58 +3095,112 @@
     }
 
     // Gap visuals by type: crevasse, sinkhole, hotspring, icelake
+    // All gaps align strictly to the diagonal slope surface AND fill all the way down (+1800px)!
     for (const g of sortedGaps) {
       const ly = getBaseSlopeY(g.x);
       const ry = getBaseSlopeY(g.x + g.w);
+      const deepBottom = 1800;
       const gt = g.type || 'crevasse';
       if (gt === 'hotspring') {
-        // Steaming warm emerald hot spring!
-        ctx.fillStyle = '#14b8a6';
+        const wGrad = ctx.createLinearGradient(0, Math.min(ly, ry), 0, Math.max(ly, ry) + 520);
+        wGrad.addColorStop(0, '#2dd4bf');
+        wGrad.addColorStop(0.18, '#0f766e');
+        wGrad.addColorStop(0.55, '#115e59');
+        wGrad.addColorStop(1, '#042f2e');
+        ctx.fillStyle = wGrad;
         ctx.beginPath();
         ctx.moveTo(g.x, ly + 8);
         ctx.lineTo(g.x + g.w, ry + 8);
-        ctx.lineTo(g.x + g.w, ry + 60);
-        ctx.lineTo(g.x, ly + 60);
+        ctx.lineTo(g.x + g.w, ry + deepBottom);
+        ctx.lineTo(g.x, ly + deepBottom);
         ctx.closePath();
         ctx.fill();
+
+        // Slope-aligned surface foam & ripple band
         ctx.fillStyle = '#99f6e4';
-        ctx.fillRect(g.x + 8, Math.min(ly, ry) + 14, g.w - 16, 6);
+        ctx.beginPath();
+        ctx.moveTo(g.x + 6, ly + 8);
+        ctx.lineTo(g.x + g.w - 6, ry + 8);
+        ctx.lineTo(g.x + g.w - 6, ry + 16);
+        ctx.lineTo(g.x + 6, ly + 16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Rising steam puffs
         const steam = (animTick * 28) % 34;
         ctx.fillStyle = 'rgba(255,255,255,0.48)';
         for (let sx = g.x + 20; sx < g.x + g.w - 20; sx += 36) {
           ctx.fillRect(sx, getBaseSlopeY(sx) - steam, 12, 10);
         }
       } else if (gt === 'icelake') {
-        // Broken icy lake
-        ctx.fillStyle = '#1d4ed8';
+        // Deep icy lake aligned to the exact slope angle and extending all the way down
+        const iGrad = ctx.createLinearGradient(0, Math.min(ly, ry), 0, Math.max(ly, ry) + 560);
+        iGrad.addColorStop(0, '#38bdf8');
+        iGrad.addColorStop(0.15, '#2563eb');
+        iGrad.addColorStop(0.5, '#1e3a8a');
+        iGrad.addColorStop(1, '#0c1938');
+        ctx.fillStyle = iGrad;
         ctx.beginPath();
-        ctx.moveTo(g.x, ly + 10);
-        ctx.lineTo(g.x + g.w, ry + 10);
-        ctx.lineTo(g.x + g.w, ry + 70);
-        ctx.lineTo(g.x, ly + 70);
+        ctx.moveTo(g.x, ly + 8);
+        ctx.lineTo(g.x + g.w, ry + 8);
+        ctx.lineTo(g.x + g.w, ry + deepBottom);
+        ctx.lineTo(g.x, ly + deepBottom);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#bae6fd';
-        ctx.fillRect(g.x + 12, ly + 10, 24, 6);
-        ctx.fillRect(g.x + g.w - 38, ry + 10, 22, 6);
+
+        // Slope-aligned water surface sheen
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.moveTo(g.x, ly + 8);
+        ctx.lineTo(g.x + g.w, ry + 8);
+        ctx.lineTo(g.x + g.w, ry + 15);
+        ctx.lineTo(g.x, ly + 15);
+        ctx.closePath();
+        ctx.fill();
+
+        // Floating broken ice chunks strictly aligned to the slope line!
+        const drawSlopeIce = (t0, t1, thick) => {
+          const ix0 = g.x + g.w * t0;
+          const ix1 = g.x + g.w * t1;
+          const iy0 = getBaseSlopeY(ix0) + 6;
+          const iy1 = getBaseSlopeY(ix1) + 6;
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.moveTo(ix0, iy0);
+          ctx.lineTo(ix1, iy1);
+          ctx.lineTo(ix1, iy1 + thick);
+          ctx.lineTo(ix0, iy0 + thick);
+          ctx.closePath();
+          ctx.fill();
+        };
+        drawSlopeIce(0.05, 0.28, 10);
+        drawSlopeIce(0.42, 0.56, 8);
+        drawSlopeIce(0.70, 0.94, 10);
       } else if (gt === 'sinkhole') {
-        // Dark rocky sinkhole
-        ctx.fillStyle = '#292524';
+        const sGrad = ctx.createLinearGradient(0, Math.min(ly, ry), 0, Math.max(ly, ry) + 460);
+        sGrad.addColorStop(0, '#44403c');
+        sGrad.addColorStop(0.25, '#292524');
+        sGrad.addColorStop(1, '#0c0a09');
+        ctx.fillStyle = sGrad;
         ctx.beginPath();
         ctx.moveTo(g.x, ly + 4);
         ctx.lineTo(g.x + g.w, ry + 4);
-        ctx.lineTo(g.x + g.w, ry + 260);
-        ctx.lineTo(g.x, ly + 260);
+        ctx.lineTo(g.x + g.w, ry + deepBottom);
+        ctx.lineTo(g.x, ly + deepBottom);
         ctx.closePath();
         ctx.fill();
       } else {
-        // Deep blue ice crevasse
-        ctx.fillStyle = '#0c2d5c';
+        // Deep blue ice crevasse extending all the way down
+        const cGrad = ctx.createLinearGradient(0, Math.min(ly, ry), 0, Math.max(ly, ry) + 520);
+        cGrad.addColorStop(0, '#1e40af');
+        cGrad.addColorStop(0.28, '#0c2d5c');
+        cGrad.addColorStop(1, '#051026');
+        ctx.fillStyle = cGrad;
         ctx.beginPath();
         ctx.moveTo(g.x, ly + 4);
         ctx.lineTo(g.x + g.w, ry + 4);
-        ctx.lineTo(g.x + g.w, ry + 280);
-        ctx.lineTo(g.x, ly + 280);
+        ctx.lineTo(g.x + g.w, ry + deepBottom);
+        ctx.lineTo(g.x, ly + deepBottom);
         ctx.closePath();
         ctx.fill();
       }
