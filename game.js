@@ -24,6 +24,24 @@
   const titleScreen = document.getElementById('title-screen');
   const btnEasy = document.getElementById('btn-easy');
   const btnNormal = document.getElementById('btn-normal');
+  const btnPause = document.getElementById('btn-pause');
+  const pauseScreen = document.getElementById('pause-screen');
+  const btnResume = document.getElementById('btn-resume');
+  const btnQuit = document.getElementById('btn-quit');
+  const hudBestBar = document.getElementById('hud-best-bar');
+  const hudBestScore = document.getElementById('hud-best-score');
+  const pwShield = document.getElementById('pw-shield');
+  const pwRainbow = document.getElementById('pw-rainbow');
+  const pwRainbowSec = document.getElementById('pw-rainbow-sec');
+  const editorScreen = document.getElementById('editor-screen');
+  const skinEditorCanvas = document.getElementById('skin-editor-canvas');
+  const editorPalette = document.getElementById('editor-palette');
+  const btnEditorClear = document.getElementById('btn-editor-clear');
+  const btnEditorSave = document.getElementById('btn-editor-save');
+  const btnEditorCancel = document.getElementById('btn-editor-cancel');
+  const nickError = document.getElementById('nick-error');
+  const lbTabEasy = document.getElementById('lb-tab-easy');
+  const lbTabNormal = document.getElementById('lb-tab-normal');
   const btnSound = document.getElementById('btn-sound');
   const btnShop = document.getElementById('btn-shop');
   const titleCoins = document.getElementById('title-coins');
@@ -57,23 +75,23 @@
   const btnHome = document.getElementById('btn-home');
 
   // --- Game constants ---
-  const GRAVITY = 960;           // 더 부드럽고 여유로운 체공감
-  const JUMP_VEL = -505;         // 일반 점프에서도 1바퀴 플립이 깔끔하게 나오는 높이
+  const GRAVITY = 960;           // 부드럽고 시원한 체공감
+  const JUMP_VEL = -445;         // 평지 점프는 낮게 (평지에서는 1바퀴 플립이 안 되게!)
   const RAMP_BOOST = -640;       // 점프대 빅에어
-  const MAX_FLIP_SPEED = Math.PI * 2.15; // 부드럽지만 확실하게 1바퀴 회전 (~387°/s)
-  const FLIP_ACCEL = Math.PI * 8.5;      // 회전 가속도 (관성/부드러움)
-  const FLIP_DAMPING = 9.0;              // 손 뗐을 때 부드러운 감속
+  const BACKFLIP_SPEED = Math.PI * 2.08;  // 백플립 속도 (기존 감각 유지)
+  const FRONTFLIP_SPEED = Math.PI * 1.62; // 프런트플립은 살짝 느리고 어렵게!
+  const FLIP_DAMPING = 9.0;
   const MAX_HP = 3;
 
-  // Easy: ~10분 완주 (평균 ~265px/s 기준 약 160,000px)
-  // Normal: ~20분 완주 (평균 ~355px/s 기준 약 425,000px)
+  // Easy: ~5분 완주 (평균 ~370px/s 기준 약 112,000px)
+  // Normal: ~10분 완주 (평균 ~458px/s 기준 약 275,000px)
   const COURSE_LENGTH = {
-    easy: 160000,
-    normal: 425000
+    easy: 112000,
+    normal: 275000
   };
   const BASE_SPEED = {
-    easy: 215,
-    normal: 265
+    easy: 295,
+    normal: 365
   };
   const DAY_CYCLE_SEC = 150; // 2.5분마다 낮 <-> 밤 순환
 
@@ -157,8 +175,136 @@
       board: '#b0b8c8', tip: '#ffd93d', jacket: '#2c3e55', stripe: '#ffd93d',
       cape: '#d92626', helmet: '#c8d1dc', goggle: '#5ce1e6', pants: '#1b2230',
       skin: '#ffd7b5', trail: '#ffe45e', extra: 'none'
+    },
+    {
+      id: 'custom',
+      name: '나만의 스킨',
+      desc: '16×16 도트 제작',
+      price: 2000,
+      board: '#ffd93d', tip: '#ff595e', jacket: '#a78bfa', stripe: '#ffffff',
+      cape: '#5ce1e6', helmet: '#1e2a4a', goggle: '#ffd93d', pants: '#1e2a4a',
+      skin: '#ffd7b5', trail: '#e8f4ff', extra: 'custom'
     }
   ];
+
+  // --- Custom 16x16 Pixel Skin Editor ---
+  const EDITOR_COLORS = [
+    '#0f172a', '#ffffff', '#ef4444', '#f97316', '#facc15',
+    '#84cc16', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6',
+    '#6366f1', '#a855f7', '#ec4899', '#f43f5e', '#78350f',
+    '#d6b48a', '#ffd7b5', '#64748b', '#cbd5e1', 'ERASE'
+  ];
+  let editorColor = '#ef4444';
+  let customPixels = Array(256).fill(null);
+  let editorPainting = false;
+
+  function loadCustomPixels() {
+    try {
+      const raw = profile.customSkin || localStorage.getItem('slope_ski_custom_skin_v1');
+      if (raw) {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (Array.isArray(parsed) && parsed.length === 256) customPixels = parsed;
+      }
+    } catch (_) {}
+  }
+
+  function renderEditorCanvas() {
+    if (!skinEditorCanvas) return;
+    const ectx = skinEditorCanvas.getContext('2d');
+    const cell = 16;
+    ectx.clearRect(0, 0, 256, 256);
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const col = customPixels[y * 16 + x];
+        if (col) {
+          ectx.fillStyle = col;
+          ectx.fillRect(x * cell, y * cell, cell, cell);
+        } else {
+          ectx.fillStyle = (x + y) % 2 === 0 ? '#1f2b45' : '#182238';
+          ectx.fillRect(x * cell, y * cell, cell, cell);
+        }
+        ectx.strokeStyle = 'rgba(255,255,255,0.09)';
+        ectx.strokeRect(x * cell, y * cell, cell, cell);
+      }
+    }
+  }
+
+  function paintEditorAt(clientX, clientY) {
+    if (!skinEditorCanvas) return;
+    const rect = skinEditorCanvas.getBoundingClientRect();
+    const gx = Math.floor(((clientX - rect.left) / rect.width) * 16);
+    const gy = Math.floor(((clientY - rect.top) / rect.height) * 16);
+    if (gx < 0 || gx >= 16 || gy < 0 || gy >= 16) return;
+    customPixels[gy * 16 + gx] = editorColor === 'ERASE' ? null : editorColor;
+    renderEditorCanvas();
+  }
+
+  function initEditorUI() {
+    if (!editorPalette || !skinEditorCanvas) return;
+    editorPalette.innerHTML = '';
+    for (const c of EDITOR_COLORS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pal-swatch' + (c === editorColor ? ' active' : '');
+      if (c === 'ERASE') {
+        btn.style.background = '#334155';
+        btn.textContent = '✕';
+        btn.title = '지우개';
+      } else {
+        btn.style.background = c;
+      }
+      btn.addEventListener('click', () => {
+        editorColor = c;
+        editorPalette.querySelectorAll('.pal-swatch').forEach((el) => el.classList.remove('active'));
+        btn.classList.add('active');
+      });
+      editorPalette.appendChild(btn);
+    }
+
+    skinEditorCanvas.addEventListener('pointerdown', (e) => {
+      editorPainting = true;
+      paintEditorAt(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (editorPainting) paintEditorAt(e.clientX, e.clientY);
+    });
+    window.addEventListener('pointerup', () => { editorPainting = false; });
+
+    if (btnEditorClear) {
+      btnEditorClear.addEventListener('click', () => {
+        customPixels = Array(256).fill(null);
+        renderEditorCanvas();
+      });
+    }
+    if (btnEditorCancel) {
+      btnEditorCancel.addEventListener('click', () => {
+        editorScreen.classList.add('hidden');
+      });
+    }
+    if (btnEditorSave) {
+      btnEditorSave.addEventListener('click', () => {
+        profile.customSkin = JSON.stringify(customPixels);
+        profile.selected = 'custom';
+        try { localStorage.setItem('slope_ski_custom_skin_v1', profile.customSkin); } catch (_) {}
+        saveProfile(profile);
+        sfxClear();
+        editorScreen.classList.add('hidden');
+        renderShop();
+      });
+    }
+  }
+
+  function openSkinEditor() {
+    loadCustomPixels();
+    // Seed simple template if completely blank
+    if (customPixels.every((v) => !v)) {
+      for (let x = 3; x <= 12; x++) customPixels[14 * 16 + x] = '#facc15';
+      for (let x = 6; x <= 9; x++) for (let y = 3; y <= 6; y++) customPixels[y * 16 + x] = '#ffd7b5';
+      for (let x = 5; x <= 10; x++) for (let y = 7; y <= 11; y++) customPixels[y * 16 + x] = '#5ce1e6';
+    }
+    renderEditorCanvas();
+    editorScreen.classList.remove('hidden');
+  }
 
   function loadProfile() {
     try {
@@ -200,6 +346,7 @@
       coins: Math.max(0, Math.floor(p.coins)),
       unlocked_skins: Array.isArray(p.unlocked) ? p.unlocked : ['basic'],
       selected_skin: p.selected || 'basic',
+      custom_skin: p.customSkin || null,
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id' });
   }
@@ -208,7 +355,7 @@
     if (!sb || !user) return;
     const { data, error } = await sb
       .from('profiles')
-      .select('display_name, coins, unlocked_skins, selected_skin')
+      .select('display_name, coins, unlocked_skins, selected_skin, custom_skin')
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -222,7 +369,13 @@
       ]));
       const mergedCoins = Math.max(Number(profile.coins) || 0, Number(data.coins) || 0);
       const selected = mergedUnlocked.includes(data.selected_skin) ? data.selected_skin : profile.selected;
-      profile = { coins: mergedCoins, unlocked: mergedUnlocked, selected };
+      profile = {
+        coins: mergedCoins,
+        unlocked: mergedUnlocked,
+        selected,
+        customSkin: data.custom_skin || profile.customSkin || null
+      };
+      if (profile.customSkin) loadCustomPixels();
       try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (_) {}
     }
     await syncProfileToCloud(profile);
@@ -298,6 +451,8 @@
   initAuth();
 
   let profile = loadProfile();
+  loadCustomPixels();
+  initEditorUI();
   function getActiveSkin() {
     return SKINS.find((s) => s.id === profile.selected) || SKINS[0];
   }
@@ -309,6 +464,22 @@
   updateCoinUI();
 
   function drawSkinCharacter(targetCtx, sk, flutter = 0) {
+    // Custom 16x16 user-drawn pixel skin!
+    if (sk.extra === 'custom' && customPixels.some(Boolean)) {
+      const px = 3.6;
+      const ox = -8 * px;
+      const oy = -15.5 * px;
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const col = customPixels[y * 16 + x];
+          if (!col) continue;
+          targetCtx.fillStyle = col;
+          targetCtx.fillRect(ox + x * px, oy + y * px, px + 0.3, px + 0.3);
+        }
+      }
+      return;
+    }
+
     // High-detail outlined pixel-art snowboarder (easy to see even zoomed out!)
     const ol = '#0f172a';
     targetCtx.lineWidth = 2.2;
@@ -423,7 +594,9 @@
       const card = document.createElement('div');
       card.className = 'skin-card' + (equipped ? ' equipped' : '');
 
-      const btnLabel = equipped ? '장착 중' : owned ? '장착하기' : `${sk.price}C`;
+      const btnLabel = equipped
+        ? (sk.id === 'custom' ? '편집하기' : '장착 중')
+        : owned ? '장착하기' : `${sk.price}C`;
       const btnCls = equipped ? 'skin-btn equipped' : owned ? 'skin-btn' : 'skin-btn buy';
       const disabledAttr = !owned && profile.coins < sk.price ? 'disabled' : '';
 
@@ -448,6 +621,12 @@
 
       const btn = card.querySelector('button');
       btn.addEventListener('click', () => {
+        if (sk.id === 'custom' && owned) {
+          profile.selected = 'custom';
+          saveProfile(profile);
+          openSkinEditor();
+          return;
+        }
         if (owned) {
           profile.selected = sk.id;
           saveProfile(profile);
@@ -460,6 +639,7 @@
           saveProfile(profile);
           sfxClear();
           renderShop();
+          if (sk.id === 'custom') openSkinEditor();
         }
       });
       skinGrid.appendChild(card);
@@ -516,8 +696,25 @@
   let feverTrail = [];
   let bgmTimer = null;
   let bgmStep = 0;
+  let currentBgmTempo = 175;
+  let paused = false;
+  let bestScore = 0;
+  let passedBest = false;
+  let lbViewDiff = 'easy';
   let lastTime = 0;
   let animTick = 0;
+
+  // Basic profanity / abuse filter for leaderboard nicknames
+  const BAD_WORDS = [
+    '시발', '씨발', 'ㅅㅂ', 'ㅆㅂ', '병신', 'ㅂㅅ', '개새', '지랄', 'ㅈㄹ',
+    '존나', 'ㅈㄴ', '꺼져', '닥쳐', '미친', '보지', '자지', '섹스', '야동',
+    '창녀', '느금', '엠창', '니애미', '애미', '애비', '좆', 'fuck', 'shit',
+    'bitch', 'asshole', 'dick', 'pussy', 'porn', 'sex', 'nigger'
+  ];
+  function isBadNickname(raw) {
+    const clean = raw.toLowerCase().replace(/\s+/g, '');
+    return BAD_WORDS.some((w) => clean.includes(w));
+  }
 
   // --- Audio (8-bit Web Audio SFX) ---
   function ensureAudio() {
@@ -588,26 +785,38 @@
     131, 0, 131, 0, 98, 0, 131, 0
   ];
 
-  function startBGM() {
-    if (bgmTimer || !soundOn) return;
+  const BGM_TENSE_MELODY = [
+    523, 622, 740, 622, 587, 698, 831, 698,
+    523, 622, 784, 932, 831, 740, 622, 587,
+    466, 554, 698, 554, 523, 622, 740, 622,
+    523, 622, 784, 1046, 932, 784, 698, 0
+  ];
+
+  function startBGM(tempoMs = 175) {
+    if (bgmTimer && currentBgmTempo === tempoMs) return;
+    stopBGM();
+    if (!soundOn) return;
+    currentBgmTempo = tempoMs;
     bgmTimer = setInterval(() => {
-      if (!soundOn || state !== 'playing') return;
+      if (!soundOn || state !== 'playing' || paused) return;
       const ac = ensureAudio();
       if (!ac) return;
       const now = ac.currentTime;
-      const mFreq = BGM_MELODY[bgmStep % BGM_MELODY.length];
+      const nearOrBeaten = bestScore > 0 && player && player.score >= bestScore * 0.8;
+      const mel = nearOrBeaten ? BGM_TENSE_MELODY : BGM_MELODY;
+      const mFreq = mel[bgmStep % mel.length];
       const bFreq = BGM_BASS[bgmStep % BGM_BASS.length];
       if (mFreq > 0) {
         const osc = ac.createOscillator();
         const g = ac.createGain();
-        osc.type = 'square';
+        osc.type = nearOrBeaten ? 'sawtooth' : 'square';
         osc.frequency.setValueAtTime(mFreq, now);
-        g.gain.setValueAtTime(0.028, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        g.gain.setValueAtTime(nearOrBeaten ? 0.025 : 0.028, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
         osc.connect(g);
         g.connect(ac.destination);
         osc.start(now);
-        osc.stop(now + 0.15);
+        osc.stop(now + 0.13);
       }
       if (bFreq > 0) {
         const osc = ac.createOscillator();
@@ -615,14 +824,14 @@
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(bFreq, now);
         g.gain.setValueAtTime(0.036, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
         osc.connect(g);
         g.connect(ac.destination);
         osc.start(now);
-        osc.stop(now + 0.17);
+        osc.stop(now + 0.15);
       }
       bgmStep++;
-    }, 175);
+    }, tempoMs);
   }
 
   function stopBGM() {
@@ -860,7 +1069,10 @@
       ramps: [],
       obstacles: [],
       coins: [],
+      powerups: [], // ice_potion, rainbow
       hearts: [],
+      dropOffset: 0,
+      drops: [], // { startX, amount } massive cliff drop steps!
       heartTargets: [Math.floor(COURSE_LENGTH[diff] * 0.42), Math.floor(COURSE_LENGTH[diff] * 0.72)],
       heartSpawned: [false, false],
       icePatches: [],
@@ -959,13 +1171,21 @@
           world.nextFeatureX = cursor + rampW + (diff === 'easy' ? 540 + Math.random() * 200 : 440 + Math.random() * 160) - progressFactor * 70;
         }
       } else if (roll < 0.42) {
-        const gapW = diff === 'easy'
-          ? 92 + Math.random() * 34
-          : 118 + Math.random() * 46;
-        const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
-        const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
-        world.gaps.push({ id: world.idCounter++, x: cursor, w: gapW, type: gType, cleared: false });
-        world.nextFeatureX = cursor + gapW + (diff === 'easy' ? 560 + Math.random() * 210 : 440 + Math.random() * 170) - progressFactor * 80;
+        const isBigCliff = Math.random() < 0.36;
+        if (isBigCliff) {
+          // Massive cliff drop (~1.3-1.8s hang time for 3-4+ flips!)
+          const amount = 420 + Math.random() * 140;
+          world.drops.push({ startX: cursor + 40, amount });
+          world.nextFeatureX = cursor + 860;
+        } else {
+          const gapW = diff === 'easy'
+            ? 92 + Math.random() * 34
+            : 118 + Math.random() * 46;
+          const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
+          const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
+          world.gaps.push({ id: world.idCounter++, x: cursor, w: gapW, type: gType, cleared: false });
+          world.nextFeatureX = cursor + gapW + (diff === 'easy' ? 560 + Math.random() * 210 : 440 + Math.random() * 170) - progressFactor * 80;
+        }
       } else {
         // Varied obstacle roster: rudolph sled, gift stack, snowman, tree, car, rideable house!
         const types = diff === 'easy'
@@ -1005,6 +1225,18 @@
             w: 140 + Math.random() * 60
           });
         }
+        // Occasional powerup: Ice Potion (1-hit shield) or Rainbow (10s 2x speed + invincible!)
+        if (Math.random() < 0.22) {
+          const pType = Math.random() < 0.55 ? 'ice_potion' : 'rainbow';
+          const px = cursor + w + 240;
+          world.powerups.push({
+            id: world.idCounter++,
+            type: pType,
+            x: px,
+            y: getBaseSlopeY(px) - 34,
+            got: false
+          });
+        }
         world.nextFeatureX = cursor + w + (diff === 'easy' ? 500 + Math.random() * 260 : 390 + Math.random() * 210) - progressFactor * 75;
       }
     }
@@ -1015,16 +1247,23 @@
     if (world.ramps.length > 24) world.ramps = world.ramps.filter((r) => r.x + r.w > pruneX);
     if (world.obstacles.length > 32) world.obstacles = world.obstacles.filter((o) => o.x + o.w > pruneX);
     if (world.coins.length > 64) world.coins = world.coins.filter((c) => !c.got && c.x > pruneX);
+    if (world.powerups.length > 24) world.powerups = world.powerups.filter((pw) => !pw.got && pw.x > pruneX);
     if (world.icePatches.length > 24) world.icePatches = world.icePatches.filter((ic) => ic.x + ic.w > pruneX);
     if (world.bgProps.length > 48) world.bgProps = world.bgProps.filter((b) => b.x > pruneX - 180);
   }
 
-  // Smooth undulating rolling-hill slope (steep drops, gentle cruisers, natural jumps!)
+  // Smooth undulating rolling-hill slope + massive cliff drop steps!
   function getBaseSlopeY(x) {
-    return 180 + x * world.slopeRate
+    let y = 180 + x * world.slopeRate
       + Math.sin(x * 0.00145) * 95
       + Math.sin(x * 0.00055 + 1.3) * 140
       + Math.cos(x * 0.0029) * 38;
+    if (world.drops) {
+      for (const d of world.drops) {
+        if (x >= d.startX) y += d.amount;
+      }
+    }
+    return y;
   }
 
   function getSlopeAngle(x) {
@@ -1057,10 +1296,11 @@
     return base;
   }
 
-  // Flip scoring: 1->100, 2->250, 3->400, n->100*n + 50*(n-1)
-  function calcFlipScore(rotations) {
+  // Flip scoring: Backflip 50/rot + combo, Frontflip 100/rot + combo (harder!)
+  function calcFlipScore(rotations, dir = 1) {
     if (rotations <= 0) return 0;
-    return rotations * 100 + (rotations - 1) * 50;
+    const basePer = dir < 0 ? 50 : 100;
+    return rotations * basePer + (rotations - 1) * 50;
   }
 
   // Speed multiplier grows gently over survival time (smooth & playable)
@@ -1125,12 +1365,28 @@
       bonusScoreTotal: 0,
       combo: 0,
       iceBoostTimer: 0,
+      iceShield: false,
+      rainbowTimer: 0,
       dead: false,
       cleared: false
     };
     feverTrail = [];
+    paused = false;
+    passedBest = false;
+    if (pauseScreen) pauseScreen.classList.add('hidden');
+    if (btnPause) btnPause.textContent = '❚❚';
     bgmStep = 0;
-    startBGM();
+    startBGM(175);
+
+    // Fetch current #1 high score for live comparison
+    fetchLeaderboard(diff).then((list) => {
+      if (Array.isArray(list) && list.length > 0) {
+        bestScore = Math.max(...list.map((e) => Number(e.score) || 0));
+      } else {
+        bestScore = 0;
+      }
+      if (hudBestScore) hudBestScore.textContent = String(bestScore);
+    }).catch(() => {});
 
     // Also reset camera zoom smoothly on start
     camera.zoom = 1.0;
@@ -1187,14 +1443,19 @@
     scoreForm.classList.remove('hidden');
     btnSubmitScore.disabled = false;
     nicknameInput.value = localStorage.getItem('slope_ski_last_nick') || '';
-    lbTitle.textContent = `랭킹 (${difficulty === 'easy' ? '이지' : '노말'})`;
+    lbViewDiff = difficulty;
+    if (lbTabEasy) lbTabEasy.classList.toggle('active', lbViewDiff === 'easy');
+    if (lbTabNormal) lbTabNormal.classList.toggle('active', lbViewDiff === 'normal');
+    if (nickError) nickError.classList.add('hidden');
+    lbTitle.textContent = `랭킹 (${lbViewDiff === 'easy' ? '이지' : '노말'})`;
     lbMyRank.textContent = '';
 
     hud.classList.add('hidden');
     airStatus.classList.add('hidden');
+    if (pauseScreen) pauseScreen.classList.add('hidden');
     gameoverScreen.classList.remove('hidden');
 
-    const list = await fetchLeaderboard(difficulty);
+    const list = await fetchLeaderboard(lbViewDiff);
     renderLeaderboard(list, null);
   }
 
@@ -1210,8 +1471,12 @@
       if (idx < 10 || (highlightId && entry.id === highlightId)) {
         const li = document.createElement('li');
         if (highlightId && entry.id === highlightId) li.classList.add('me');
+        let rankHtml = `<span class="lb-rank">${idx + 1}등</span>`;
+        if (idx === 0) rankHtml = `<span class="lb-medal gold">1등</span>`;
+        else if (idx === 1) rankHtml = `<span class="lb-medal silver">2등</span>`;
+        else if (idx === 2) rankHtml = `<span class="lb-medal bronze">3등</span>`;
         li.innerHTML = `
-          <span class="lb-rank">#${idx + 1}</span>
+          ${rankHtml}
           <span class="lb-name">${escapeHtml(entry.name)}</span>
           <span class="lb-score">${entry.score}점</span>
         `;
@@ -1220,7 +1485,7 @@
     });
 
     if (myRank > 0) {
-      lbMyRank.textContent = `내 순위: ${myRank}위 / ${sorted.length}명`;
+      lbMyRank.textContent = `내 순위: ${myRank}등 / ${sorted.length}명`;
     }
   }
 
@@ -1264,6 +1529,30 @@
     hudSpeed.textContent = `${kmh} km/h · ${formatTime(elapsedTime)}`;
     hudTod.textContent = getTodLabel(elapsedTime);
     hudHp.textContent = '♥'.repeat(Math.max(0, player.hp)) + '♡'.repeat(Math.max(0, MAX_HP - player.hp));
+
+    if (hudBestBar && hudBestScore) {
+      hudBestScore.textContent = String(bestScore);
+      if (bestScore > 0 && player.score >= bestScore) {
+        hudBestBar.className = 'hud-best-bar beaten';
+        if (!passedBest) {
+          passedBest = true;
+          addPopup(player.x, player.y - 70, '신기록 돌파!!', '#ffd93d');
+          sfxClear();
+        }
+        startBGM(118);
+      } else if (bestScore > 0 && player.score >= bestScore * 0.8) {
+        hudBestBar.className = 'hud-best-bar near';
+        startBGM(138);
+      } else {
+        hudBestBar.className = 'hud-best-bar';
+      }
+    }
+
+    if (pwShield) pwShield.classList.toggle('hidden', !player.iceShield);
+    if (pwRainbow && pwRainbowSec) {
+      pwRainbow.classList.toggle('hidden', player.rainbowTimer <= 0);
+      if (player.rainbowTimer > 0) pwRainbowSec.textContent = String(Math.ceil(player.rainbowTimer));
+    }
   }
 
   function addPopup(x, y, text, color = '#ffd93d') {
@@ -1361,6 +1650,11 @@
 
   window.addEventListener('keydown', (e) => {
     if (state !== 'playing' || e.repeat) return;
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      setPaused(!paused);
+      return;
+    }
+    if (paused) return;
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       keyState.left = true;
       recalcPointerInputs();
@@ -1418,15 +1712,60 @@
     });
   }
 
+  function setPaused(val) {
+    if (state !== 'playing') return;
+    paused = val;
+    if (pauseScreen) pauseScreen.classList.toggle('hidden', !paused);
+    if (btnPause) btnPause.textContent = paused ? '▶' : '❚❚';
+  }
+
+  if (btnPause) btnPause.addEventListener('click', () => setPaused(!paused));
+  if (btnResume) btnResume.addEventListener('click', () => setPaused(false));
+  if (btnQuit) {
+    btnQuit.addEventListener('click', () => {
+      paused = false;
+      stopBGM();
+      state = 'title';
+      pauseScreen.classList.add('hidden');
+      hud.classList.add('hidden');
+      titleScreen.classList.remove('hidden');
+    });
+  }
+
+  if (lbTabEasy && lbTabNormal) {
+    const switchLbTab = async (diff) => {
+      lbViewDiff = diff;
+      lbTabEasy.classList.toggle('active', diff === 'easy');
+      lbTabNormal.classList.toggle('active', diff === 'normal');
+      lbTitle.textContent = `랭킹 (${diff === 'easy' ? '이지' : '노말'})`;
+      const list = await fetchLeaderboard(diff);
+      renderLeaderboard(list, submittedEntryId && diff === difficulty ? submittedEntryId : null);
+    };
+    lbTabEasy.addEventListener('click', () => switchLbTab('easy'));
+    lbTabNormal.addEventListener('click', () => switchLbTab('normal'));
+  }
+
   scoreForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const nick = nicknameInput.value.trim();
+    const nick = nicknameInput.value.trim().slice(0, 8);
     if (!nick) return;
+    if (isBadNickname(nick)) {
+      if (nickError) {
+        nickError.textContent = '부적절한 닉네임은 사용할 수 없습니다.';
+        nickError.classList.remove('hidden');
+      }
+      return;
+    }
+    if (nickError) nickError.classList.add('hidden');
     localStorage.setItem('slope_ski_last_nick', nick);
 
     btnSubmitScore.disabled = true;
     const { list, highlightId } = await submitLeaderboardEntry(difficulty, nick, player.score);
     submittedEntryId = highlightId;
+    lbViewDiff = difficulty;
+    if (lbTabEasy) lbTabEasy.classList.toggle('active', difficulty === 'easy');
+    if (lbTabNormal) lbTabNormal.classList.toggle('active', difficulty === 'normal');
+    lbTitle.textContent = `랭킹 (${difficulty === 'easy' ? '이지' : '노말'})`;
     scoreForm.classList.add('hidden');
     renderLeaderboard(list, submittedEntryId);
   });
@@ -1455,13 +1794,14 @@
       if (b.x < -60) birds.splice(i, 1);
     }
 
-    if (state !== 'playing' || !player || !world) return;
+    if (state !== 'playing' || paused || !player || !world) return;
 
     elapsedTime += dt;
 
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
     if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - dt);
     if (player.iceBoostTimer > 0) player.iceBoostTimer = Math.max(0, player.iceBoostTimer - dt);
+    if (player.rainbowTimer > 0) player.rainbowTimer = Math.max(0, player.rainbowTimer - dt);
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
 
     // Check ice boost strips when on ground
@@ -1482,9 +1822,10 @@
     const fullTargetSpeed = BASE_SPEED[difficulty] * speedMult;
     if (player.onGround) {
       const iceMult = player.iceBoostTimer > 0 ? 1.28 : 1.0;
-      const slowMult = player.slowTimer > 0 ? 0.50 : 1.0;
-      const targetSpeed = fullTargetSpeed * slowMult * iceMult;
-      player.vx += (targetSpeed - player.vx) * Math.min(1, dt * 5.5);
+      const slowMult = player.slowTimer > 0 && player.rainbowTimer <= 0 ? 0.50 : 1.0;
+      const rainbowMult = player.rainbowTimer > 0 ? 2.0 : 1.0;
+      const targetSpeed = fullTargetSpeed * slowMult * iceMult * rainbowMult;
+      player.vx += (targetSpeed - player.vx) * Math.min(1, dt * 6.0);
       if (onIce && Math.random() < 0.7) {
         particles.push({ x: player.x - 14, y: player.y - 2, vx: -60, vy: -30, size: 4, color: '#8be9fd', life: 0.3 });
       }
@@ -1555,8 +1896,9 @@
       else if (input.right && !input.left) spin = 1;
 
       if (spin !== 0) {
-        const targetAngVel = spin * MAX_FLIP_SPEED;
-        player.angVel += (targetAngVel - player.angVel) * Math.min(1, dt * 12.0);
+        const flipSpeed = spin < 0 ? BACKFLIP_SPEED : FRONTFLIP_SPEED;
+        const targetAngVel = spin * flipSpeed;
+        player.angVel += (targetAngVel - player.angVel) * Math.min(1, dt * 11.0);
         player.airFlipDir = spin;
       } else {
         player.angVel *= Math.max(0, 1 - FLIP_DAMPING * dt);
@@ -1567,7 +1909,7 @@
         player.angle += dAngle;
         player.airAccumAngle += dAngle;
 
-        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 1.62));
+        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 1.72));
         if (completedFlips > player.airFlipsCount) {
           player.airFlipsCount = completedFlips;
           sfxFlip(completedFlips);
@@ -1577,7 +1919,7 @@
 
       if (player.airFlipsCount > 0) {
         const label = player.airFlipDir < 0 ? 'BACKFLIP' : 'FRONTFLIP';
-        const pts = calcFlipScore(player.airFlipsCount);
+        const pts = calcFlipScore(player.airFlipsCount, player.airFlipDir);
         airFlipText.textContent = `${label} x${player.airFlipsCount} (+${pts})`;
         airStatus.classList.remove('hidden');
       }
@@ -1605,10 +1947,10 @@
           spawnParticles(player.x, player.y, 10, '#ff8c42', 120);
           addPopup(player.x, player.y - 52, '모서리 착지! 감속', '#ff8c42');
         } else if (player.airFlipsCount > 0) {
-          // 제대로 착지 -> 콤보 증가 + 배율 적용 점수 획득 & 속도 감소 없음!
+          // 제대로 착지 -> 콤보 증가 + 백(50)/프런트(100) 배율 적용 점수 획득!
           player.combo += 1;
           const mult = getComboMult();
-          const pts = Math.round(calcFlipScore(player.airFlipsCount) * mult);
+          const pts = Math.round(calcFlipScore(player.airFlipsCount, player.airFlipDir) * mult);
           player.score += pts;
           player.flipScoreTotal += pts;
           const dirName = player.airFlipDir < 0 ? '백플립' : '프런트플립';
@@ -1703,18 +2045,41 @@
       }
     }
 
-    // Collect snowflake coins
+    // Collect plump round coins (+5 base, with floating popup!)
     for (const c of world.coins) {
       if (c.got) continue;
       const dx = player.x - c.x;
       const dy = (player.y - 24) - c.y;
-      if (dx * dx + dy * dy < 34 * 34) {
+      if (dx * dx + dy * dy < 42 * 42) {
         c.got = true;
-        const pts = Math.round(10 * getComboMult());
+        const pts = Math.round(5 * getComboMult());
         player.score += pts;
         player.bonusScoreTotal += pts;
         sfxCoin();
+        addPopup(c.x, c.y - 16, `+${pts}`, '#ffe46b');
         spawnParticles(c.x, c.y, 6, '#ffe46b', 90);
+      }
+    }
+
+    // Collect powerups: Ice Potion (1-hit shield) & Rainbow (10s 2x speed + invincible!)
+    for (const pw of world.powerups) {
+      if (pw.got) continue;
+      const dx = player.x - pw.x;
+      const dy = (player.y - 24) - pw.y;
+      if (dx * dx + dy * dy < 42 * 42) {
+        pw.got = true;
+        if (pw.type === 'ice_potion') {
+          player.iceShield = true;
+          sfxIce();
+          addPopup(pw.x, pw.y - 26, '얼음 보호막! 1회 무적', '#8be9fd');
+          spawnParticles(pw.x, pw.y, 14, '#8be9fd', 150);
+        } else {
+          player.rainbowTimer = 10.0;
+          player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * 2.0);
+          sfxClear();
+          addPopup(pw.x, pw.y - 28, '무지개 광속 질주! 10초 무적', '#ffd93d');
+          spawnParticles(pw.x, pw.y, 20, '#ff6bff', 200);
+        }
       }
     }
 
@@ -1769,6 +2134,16 @@
 
   function takeDamage(label) {
     if (player.invuln > 0) return;
+    if (player.rainbowTimer > 0) return; // Rainbow 10s invincible!
+    if (player.iceShield) {
+      // Ice potion absorbs 1 hit!
+      player.iceShield = false;
+      player.invuln = 1.0;
+      sfxIce();
+      spawnParticles(player.x, player.y - 22, 18, '#8be9fd', 190);
+      addPopup(player.x, player.y - 52, '얼음 보호막 발동!', '#8be9fd');
+      return;
+    }
     player.combo = 0;
     player.hp -= 1;
     player.invuln = 1.0;
@@ -2312,13 +2687,53 @@
       if (c.got || c.x < camera.x - 160 || c.x > camera.x + viewW / camera.zoom + 160) continue;
       const bob = Math.sin(animTick * 6 + c.id) * 4;
       const cy = c.y + bob;
-      ctx.fillStyle = '#ffd93d';
-      ctx.fillRect(c.x - 8, cy - 8, 16, 16);
+      // Plump round golden pixel coin
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(c.x, cy, 13, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = '#111625';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(c.x - 8, cy - 8, 16, 16);
-      ctx.fillStyle = '#fff5c2';
-      ctx.fillRect(c.x - 3, cy - 5, 6, 10);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(c.x, cy, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff9c4';
+      ctx.fillRect(c.x - 4, cy - 6, 4, 8);
+    }
+    // Draw powerups: Ice Potion & Rainbow
+    for (const pw of world.powerups) {
+      if (pw.got || pw.x < camera.x - 160 || pw.x > camera.x + viewW / camera.zoom + 160) continue;
+      const bob = Math.sin(animTick * 5 + pw.id) * 5;
+      const py = pw.y + bob;
+      if (pw.type === 'ice_potion') {
+        ctx.fillStyle = '#7dd3fc';
+        ctx.beginPath();
+        ctx.arc(pw.x, py + 2, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(pw.x - 5, py - 15, 10, 8);
+        ctx.strokeRect(pw.x - 5, py - 15, 10, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(pw.x - 6, py - 2, 4, 5);
+      } else {
+        const rbColors = ['#ff595e', '#ff8c42', '#ffd93d', '#6bcb77', '#5ce1e6', '#a78bfa'];
+        const col = rbColors[Math.floor(animTick * 12) % rbColors.length];
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(pw.x, py, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(pw.x - 3, py - 8, 6, 16);
+        ctx.fillRect(pw.x - 8, py - 3, 16, 6);
+      }
     }
     // Draw sneaky Heart pickups (+1 HP)
     for (const h of world.hearts) {
@@ -2345,7 +2760,7 @@
     for (let i = 0; i < feverTrail.length; i++) {
       const tr = feverTrail[i];
       ctx.globalAlpha = Math.max(0, tr.life * 1.4);
-      ctx.fillStyle = player.combo >= 3 ? rainbow[i % rainbow.length] : tr.color;
+      ctx.fillStyle = (player.combo >= 3 || player.rainbowTimer > 0) ? rainbow[i % rainbow.length] : tr.color;
       ctx.fillRect(tr.x - 10, tr.y - 4, 14, 8);
     }
     ctx.globalAlpha = 1;
@@ -2356,6 +2771,25 @@
     ctx.scale(1.16, 1.16);
     const flutter = Math.sin(animTick * 18) * 3;
     drawSkinCharacter(ctx, sk, flutter);
+
+    // Ice Shield Bubble when ice potion is active!
+    if (player.iceShield) {
+      ctx.strokeStyle = '#bae6fd';
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.25)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -30, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Rainbow Aura ring when rainbow rush is active!
+    if (player.rainbowTimer > 0) {
+      ctx.strokeStyle = rainbow[Math.floor(animTick * 16) % rainbow.length];
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, -30, 36, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -2420,6 +2854,20 @@
     for (const s of snowFlakes) {
       ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
       ctx.fillRect(s.x, s.y, s.size, s.size);
+    }
+
+    // High-speed immersion lines during Rainbow Rush!
+    if (player && state === 'playing' && player.rainbowTimer > 0) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 12; i++) {
+        const sy = ((i * 87 + animTick * 420) % viewH);
+        const sx = viewW - ((animTick * 1800 + i * 211) % (viewW + 220));
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 130, sy);
+        ctx.stroke();
+      }
     }
   }
 
