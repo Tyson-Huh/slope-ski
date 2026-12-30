@@ -1367,3 +1367,82 @@ select {
     padding: 10px 10px;
   }
 }
+
+/* Title bottom-right floating buttons (Leaderboard/Community & Admin History) */
+.title-fabs {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 15;
+}
+
+.title-lb-fab {
+  background: var(--accent-yellow);
+  color: #111;
+  font-size: 12px;
+  padding: 9px 12px;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 #000;
+}
+
+.title-admin-fab {
+  background: var(--accent-cyan);
+  color: #111;
+  font-size: 11px;
+  padding: 7px 10px;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 #000;
+}
+
+.lb-del-btn {
+  font-family: inherit;
+  font-size: 10px;
+  padding: 2px 5px;
+  margin-left: 4px;
+  background: rgba(255, 89, 94, 0.25);
+  color: #ffb3b5;
+  border: 1px solid var(--accent-red);
+  cursor: pointer;
+}
+
+.admin-logs-panel {
+  max-width: 540px;
+}
+
+.admin-logs-list {
+  list-style: none;
+  max-height: 55dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  text-align: left;
+  touch-action: pan-y;
+}
+
+.admin-logs-list li {
+  background: rgba(255, 255, 255, 0.06);
+  border-left: 3px solid var(--accent-cyan);
+  padding: 7px 9px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.admin-log-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--accent-yellow);
+  font-size: 12px;
+}
+
+.admin-log-meta {
+  color: var(--text-dim);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
