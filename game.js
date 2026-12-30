@@ -444,11 +444,15 @@
       if (nicknameInput && !localStorage.getItem('slope_ski_last_nick')) {
         localStorage.setItem('slope_ski_last_nick', String(label).slice(0, 10));
       }
+      const btnAdminLogsEl = document.getElementById('btn-admin-logs');
+      if (btnAdminLogsEl) btnAdminLogsEl.classList.toggle('hidden', !isAdminUser());
     } else {
       btnGoogleLogin.classList.remove('hidden');
       authUserRow.classList.add('hidden');
       if (guestNote) guestNote.classList.remove('hidden');
       if (shopNote) shopNote.textContent = '점수의 10%가 코인으로 적립됩니다! (로그인하면 기기 간 자동 동기화)';
+      const btnAdminLogsEl = document.getElementById('btn-admin-logs');
+      if (btnAdminLogsEl) btnAdminLogsEl.classList.add('hidden');
     }
   }
 
@@ -715,15 +719,20 @@
   const DEFAULT_LEADERBOARD = {
     easy: [
       { name: '눈보라킹', score: 6450, ts: 1 },
-      { name: '보드초보', score: 3120, ts: 2 },
-      { name: '설산러너', score: 1580, ts: 3 },
-      { name: '스노우냥', score: 740, ts: 4 }
+      { name: '김민수', score: 5340, ts: 2 },
+      { name: '서현', score: 4280, ts: 3 },
+      { name: '보드초보', score: 3120, ts: 4 },
+      { name: '지훈이', score: 2460, ts: 5 },
+      { name: '설산러너', score: 1580, ts: 6 },
+      { name: '스노우냥', score: 740, ts: 7 }
     ],
     normal: [
-      { name: '알프스신', score: 14200, ts: 1 },
-      { name: '트리플플립', score: 8650, ts: 2 },
-      { name: '까마귀라이더', score: 4120, ts: 3 },
-      { name: '곰조심해', score: 1890, ts: 4 }
+      { name: '트리플플립', score: 8650, ts: 1 },
+      { name: '박수진', score: 6120, ts: 2 },
+      { name: '도윤', score: 5090, ts: 3 },
+      { name: '까마귀라이더', score: 4120, ts: 4 },
+      { name: '하은이', score: 3240, ts: 5 },
+      { name: '곰조심해', score: 1890, ts: 6 }
     ]
   };
 
@@ -2036,6 +2045,13 @@
     else stopBGM();
     player.cleared = cleared;
     player.dead = !cleared;
+    const statsEl = gameoverScreen.querySelector('.result-stats');
+    if (statsEl) statsEl.classList.remove('hidden');
+    if (scoreForm) scoreForm.classList.remove('hidden');
+    if (coinRewardEl) coinRewardEl.classList.remove('hidden');
+    if (resultMeta) resultMeta.classList.remove('hidden');
+    if (btnShareCard) btnShareCard.classList.remove('hidden');
+    logPlaySession(cleared);
 
     if (cleared) {
       player.score += 500;
@@ -2091,9 +2107,73 @@
     renderLeaderboard(list, null);
   }
 
+  async function deleteLeaderboardScore(id) {
+    if (!sb || !isAdminUser() || !id) return false;
+    const { error } = await sb.from('scores').delete().eq('id', id);
+    return !error;
+  }
+
+  async function logPlaySession(cleared) {
+    if (!sb) return;
+    try {
+      const pct = Math.min(100, Math.max(0, ((player.x - 180) / Math.max(1, world.finishX - 180)) * 100));
+      const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '');
+      const payload = {
+        user_id: currentUser ? currentUser.id : null,
+        user_email: currentUser ? currentUser.email : null,
+        nickname: localStorage.getItem('slope_ski_last_nick') || null,
+        difficulty,
+        map_theme: currentMapTheme,
+        score: Math.floor(player.score || 0),
+        duration_sec: Math.floor(elapsedTime || 0),
+        progress_pct: Number(pct.toFixed(1)),
+        cleared: !!cleared,
+        device_type: `${isMobile ? 'mobile' : 'desktop'} ${Math.round(viewW)}x${Math.round(viewH)}`
+      };
+      await sb.from('play_logs').insert(payload);
+    } catch (_) {}
+  }
+
+  async function loadAdminPlayLogs() {
+    const listEl = document.getElementById('admin-logs-list');
+    if (!listEl || !sb || !isAdminUser()) return;
+    listEl.innerHTML = '<li><div class="admin-log-meta">불러오는 중...</div></li>';
+    const { data, error } = await sb
+      .from('play_logs')
+      .select('id, user_email, nickname, difficulty, map_theme, score, duration_sec, progress_pct, cleared, device_type, created_at')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error || !data) {
+      listEl.innerHTML = '<li><div class="admin-log-meta">불러오기 실패 (관리자 로그인 확인)</div></li>';
+      return;
+    }
+    if (!data.length) {
+      listEl.innerHTML = '<li><div class="admin-log-meta">아직 기록된 플레이 이력이 없습니다.</div></li>';
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const r of data) {
+      const li = document.createElement('li');
+      const who = r.nickname || r.user_email || '비로그인 게스트';
+      const emailTag = r.user_email ? ` (${escapeHtml(r.user_email)})` : '';
+      const when = formatCommTime(r.created_at);
+      const mins = Math.floor((r.duration_sec || 0) / 60);
+      const secs = String((r.duration_sec || 0) % 60).padStart(2, '0');
+      li.innerHTML = `
+        <div class="admin-log-top">
+          <span>${escapeHtml(who)}${emailTag}</span>
+          <span>${r.score}점 ${r.cleared ? '🏁' : ''}</span>
+        </div>
+        <div class="admin-log-meta">${when} · ${r.difficulty === 'easy' ? '이지' : '노말'} · ${escapeHtml(r.map_theme)} · ${mins}:${secs} · ${r.progress_pct}% · ${escapeHtml(r.device_type || '')}</div>
+      `;
+      listEl.appendChild(li);
+    }
+  }
+
   function renderLeaderboard(list, highlightId) {
     const sorted = [...list].sort((a, b) => b.score - a.score || a.ts - b.ts);
     leaderboardList.innerHTML = '';
+    const admin = isAdminUser();
 
     let myRank = -1;
     sorted.forEach((entry, idx) => {
@@ -2112,6 +2192,23 @@
           <span class="lb-name">${escapeHtml(entry.name)}</span>
           <span class="lb-score">${entry.score}점</span>
         `;
+        if (admin && entry.id && Number.isFinite(Number(entry.id))) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'lb-del-btn';
+          del.textContent = '×';
+          del.title = '관리자 삭제';
+          del.addEventListener('click', async () => {
+            if (!confirm(`"${entry.name}" (${entry.score}점) 기록을 삭제할까요?`)) return;
+            const ok = await deleteLeaderboardScore(entry.id);
+            if (ok) {
+              const curTab = lbTabNormal && lbTabNormal.classList.contains('active') ? 'normal' : 'easy';
+              const updated = await loadLeaderboard(curTab);
+              renderLeaderboard(updated, highlightId);
+            }
+          });
+          li.querySelector('.lb-score').appendChild(del);
+        }
         leaderboardList.appendChild(li);
       }
     });
@@ -2419,6 +2516,54 @@
     bgmStep = 0;
     if (soundOn) startBGM();
   });
+
+  // Title bottom-right Leaderboard & Community button
+  const btnTitleLb = document.getElementById('btn-title-lb');
+  if (btnTitleLb) {
+    btnTitleLb.addEventListener('click', async () => {
+      state = 'gameover';
+      titleScreen.classList.add('hidden');
+      gameoverScreen.classList.remove('hidden');
+      resultBadge.textContent = 'RANKING & TALK';
+      resultBadge.className = 'result-badge';
+      resultTitle.textContent = '랭킹 / 커뮤니티';
+      const statsEl = gameoverScreen.querySelector('.result-stats');
+      if (statsEl) statsEl.classList.add('hidden');
+      if (scoreForm) scoreForm.classList.add('hidden');
+      if (coinRewardEl) coinRewardEl.classList.add('hidden');
+      if (resultMeta) resultMeta.classList.add('hidden');
+      if (btnShareCard) btnShareCard.classList.add('hidden');
+      bgmStep = 0;
+      if (soundOn) startBGM();
+      if (lbTabEasy) lbTabEasy.classList.toggle('active', selectedDiff === 'easy');
+      if (lbTabNormal) lbTabNormal.classList.toggle('active', selectedDiff === 'normal');
+      if (lbTabCommunity) lbTabCommunity.classList.remove('active');
+      if (lbRankingPane) lbRankingPane.classList.remove('hidden');
+      if (lbCommunityPane) lbCommunityPane.classList.add('hidden');
+      if (lbTitle) lbTitle.textContent = selectedDiff === 'easy' ? '랭킹 (이지)' : '랭킹 (노말)';
+      const list = await loadLeaderboard(selectedDiff);
+      renderLeaderboard(list, null);
+    });
+  }
+
+  // Admin Play History button & modal (visible only to hyt1218@gmail.com)
+  const btnAdminLogs = document.getElementById('btn-admin-logs');
+  const adminLogsScreen = document.getElementById('admin-logs-screen');
+  const btnCloseAdminLogs = document.getElementById('btn-close-admin-logs');
+  const btnAdminLogsRefresh = document.getElementById('btn-admin-logs-refresh');
+  if (btnAdminLogs && adminLogsScreen) {
+    btnAdminLogs.addEventListener('click', () => {
+      if (!isAdminUser()) return;
+      adminLogsScreen.classList.remove('hidden');
+      loadAdminPlayLogs();
+    });
+  }
+  if (btnCloseAdminLogs && adminLogsScreen) {
+    btnCloseAdminLogs.addEventListener('click', () => adminLogsScreen.classList.add('hidden'));
+  }
+  if (btnAdminLogsRefresh) {
+    btnAdminLogsRefresh.addEventListener('click', () => loadAdminPlayLogs());
+  }
 
   function toggleSound() {
     soundOn = !soundOn;
@@ -3002,24 +3147,34 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
-    // Dynamic wide-angle perspective zoom-out (responsive across portrait, landscape, foldable & desktop!)
+    // Dynamic wide-angle perspective zoom-out with buttery exponential smoothing!
+    // No abrupt snaps on jump ramps or cliff drops (continuous smoothstep focusY blend).
     const baseAtP = getBaseSlopeY(player.x);
     const heightAbove = Math.max(0, baseAtP - player.y);
     const defaultZoom = getBaseZoom();
     const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 480);
-    const airZoom = Math.min(0.42, heightAbove / 1150);
-    const targetZoom = Math.max(0.32, Math.min(defaultZoom, defaultZoom - speedRatioZoom * 0.16 - airZoom));
-    const zoomRate = targetZoom < camera.zoom ? 5.0 : 2.6;
-    camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * zoomRate);
+    // Smooth ramp/cliff zoom-out curve
+    const airRatio = Math.min(1, heightAbove / 980);
+    const airSmooth = airRatio * airRatio * (3 - 2 * airRatio);
+    const airZoom = airSmooth * 0.44;
+    const targetZoom = Math.max(0.32, Math.min(defaultZoom, defaultZoom - speedRatioZoom * 0.14 - airZoom));
+    const zoomK = targetZoom < camera.zoom ? 2.8 : 1.75;
+    const zoomAlpha = 1 - Math.exp(-zoomK * dt);
+    camera.zoom += (targetZoom - camera.zoom) * zoomAlpha;
 
-    // Keep player positioned on the left (16% across screen) so 84% shows upcoming slope!
+    // Keep player on the left (16-18% across screen) so upcoming slope is wide open
     const lookAhead = viewW < 640 ? 0.16 : 0.18;
-    const focusY = heightAbove > 200 ? player.y * 0.56 + baseAtP * 0.44 : player.y;
+    // Continuous smoothstep blend between player.y and ground midpoint (zero jump at 200px!)
+    const fRatio = Math.min(1, Math.max(0, (heightAbove - 60) / 420));
+    const fSmooth = fRatio * fRatio * (3 - 2 * fRatio);
+    const focusY = player.y + (baseAtP - player.y) * (0.44 * fSmooth);
     const playerYFrac = viewH < 480 ? 0.52 : 0.48;
     const targetCamX = player.x - (viewW * lookAhead) / camera.zoom;
     const targetCamY = focusY - (viewH * playerYFrac) / camera.zoom;
-    camera.x += (targetCamX - camera.x) * Math.min(1, dt * 6.0);
-    camera.y += (targetCamY - camera.y) * Math.min(1, dt * 5.0);
+    const camXAlpha = 1 - Math.exp(-7.5 * dt);
+    const camYAlpha = 1 - Math.exp(-5.0 * dt);
+    camera.x += (targetCamX - camera.x) * camXAlpha;
+    camera.y += (targetCamY - camera.y) * camYAlpha;
 
     updateHUD();
 
