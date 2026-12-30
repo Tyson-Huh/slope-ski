@@ -1,0 +1,28 @@
+{
+  "name": "슬로프 스키",
+  "short_name": "슬로프 스키",
+  "description": "2D 8비트 레트로 스노보드/스키 게임",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#131c31",
+  "theme_color": "#131c31",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
