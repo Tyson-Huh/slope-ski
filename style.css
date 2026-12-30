@@ -215,22 +215,25 @@ body {
 #touch-hints {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
-  opacity: 0.65;
+  gap: 8px;
+  opacity: 0.68;
 }
 
 .touch-zone-hint {
   flex: 1;
-  max-width: 190px;
   background: rgba(19, 28, 49, 0.55);
   border: 2px dashed rgba(232, 244, 255, 0.5);
-  padding: 8px 10px;
+  padding: 8px 6px;
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 2px;
   font-size: 13px;
   transition: transform 0.08s ease, background 0.08s ease, opacity 0.08s ease;
+}
+
+.touch-zone-hint.center-hint {
+  border-color: rgba(255, 217, 61, 0.55);
 }
 
 .touch-zone-hint small {
