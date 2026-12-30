@@ -4,6 +4,23 @@
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
+  // --- Prevent accidental double-tap / pinch zoom on iOS Safari ---
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((evt) => {
+    document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+  });
+  document.addEventListener('dblclick', (e) => {
+    if (e.target && e.target.tagName !== 'INPUT') e.preventDefault();
+  }, { passive: false });
+  let lastTouchEndAt = 0;
+  document.addEventListener('touchend', (e) => {
+    if (e.target && e.target.tagName === 'INPUT') return;
+    const now = Date.now();
+    if (now - lastTouchEndAt <= 300) {
+      e.preventDefault();
+    }
+    lastTouchEndAt = now;
+  }, { passive: false });
+
   // UI elements
   const hud = document.getElementById('hud');
   const progFill = document.getElementById('prog-fill');
@@ -779,7 +796,9 @@
   }
 
   let ghostEnabled = localStorage.getItem('slope_ski_ghost') !== '0';
-  let ghostData = null; // { name, x, score, skinId }
+  let ghostData = null; // { name, x, yOff, angle, hit, score, skinId, replay: [...] }
+  let ghostFrames = []; // recorded [t_ms, x, dy, angle_cdeg, hit]
+  let ghostRecordTimer = 0;
   let lastTime = 0;
   let animTick = 0;
 
@@ -1232,6 +1251,7 @@
               name: r.name || 'PLAYER',
               score: Number(r.score) || 0,
               skinId: r.skin_id || 'basic',
+              ghostReplay: r.ghost_replay || null,
               ts: r.created_at ? new Date(r.created_at).getTime() : Date.now()
             }));
           }
@@ -1262,7 +1282,8 @@
             difficulty: diff,
             name: entry.name,
             score: entry.score,
-            skin_id: profile.selected || 'basic'
+            skin_id: profile.selected || 'basic',
+            ghost_replay: ghostFrames.length > 5 ? JSON.stringify(ghostFrames) : null
           })
         });
         if (res.ok) {
@@ -1623,6 +1644,8 @@
       cleared: false
     };
     feverTrail = [];
+    ghostFrames = [];
+    ghostRecordTimer = 0;
     paused = false;
     passedBest = false;
     if (pauseScreen) pauseScreen.classList.add('hidden');
@@ -1630,14 +1653,30 @@
     bgmStep = 0;
     startBGM(175);
 
-    // Fetch current #1 high score + Ghost Rider name for live comparison
+    // Fetch current #1 high score + REAL Ghost Replay if recorded!
     ghostData = null;
     fetchLeaderboard(diff).then((list) => {
       if (Array.isArray(list) && list.length > 0) {
         const sorted = [...list].sort((a, b) => b.score - a.score || a.ts - b.ts);
         const top = sorted[0];
         bestScore = Number(top.score) || 0;
-        ghostData = { name: top.name || '1등', score: bestScore, skinId: top.skinId || 'basic', x: 180 };
+        let parsedReplay = null;
+        if (top.ghostReplay) {
+          try {
+            const arr = typeof top.ghostReplay === 'string' ? JSON.parse(top.ghostReplay) : top.ghostReplay;
+            if (Array.isArray(arr) && arr.length > 2) parsedReplay = arr;
+          } catch (_) {}
+        }
+        ghostData = {
+          name: top.name || '1등',
+          score: bestScore,
+          skinId: top.skinId || 'basic',
+          x: 120,
+          dy: 0,
+          angle: 0,
+          hit: false,
+          replay: parsedReplay
+        };
       } else {
         bestScore = 0;
       }
@@ -2211,10 +2250,43 @@
     // In mid-air, keep exact horizontal inertia (player.vx unchanged!)
     player.x += player.vx * dt;
 
-    // Update #1 Ghost Rider smoothly along the course
+    // Record player's own ghost replay frame every 0.12s (capped at 1400 frames)
+    ghostRecordTimer += dt;
+    if (ghostRecordTimer >= 0.12 && ghostFrames.length < 1400) {
+      ghostRecordTimer = 0;
+      const dy = Math.round(getBaseSlopeY(player.x) - player.y);
+      const aDeg = Math.round(player.angle * 100);
+      ghostFrames.push([
+        Math.round(elapsedTime * 1000),
+        Math.round(player.x),
+        dy,
+        aDeg,
+        player.invuln > 0.2 ? 1 : 0
+      ]);
+    }
+
+    // Update #1 Ghost Rider (real replay if recorded, else pace simulation!)
     if (ghostData) {
-      const ghostSpeed = BASE_SPEED[difficulty] * (1 + Math.min(0.65, elapsedTime / 520)) * 1.04;
-      ghostData.x = 180 + elapsedTime * ghostSpeed;
+      if (ghostData.replay && ghostData.replay.length >= 2) {
+        const nowMs = elapsedTime * 1000;
+        const r = ghostData.replay;
+        let idx = 0;
+        while (idx < r.length - 2 && r[idx + 1][0] < nowMs) idx++;
+        const f0 = r[idx];
+        const f1 = r[idx + 1];
+        const span = Math.max(1, f1[0] - f0[0]);
+        const t = Math.max(0, Math.min(1, (nowMs - f0[0]) / span));
+        ghostData.x = f0[1] + (f1[1] - f0[1]) * t;
+        ghostData.dy = f0[2] + (f1[2] - f0[2]) * t;
+        ghostData.angle = (f0[3] + (f1[3] - f0[3]) * t) / 100;
+        ghostData.hit = f0[4] === 1;
+      } else {
+        const ghostSpeed = BASE_SPEED[difficulty] * (1 + Math.min(0.65, elapsedTime / 520)) * 1.04;
+        ghostData.x = 180 + elapsedTime * ghostSpeed;
+        ghostData.dy = 0;
+        ghostData.angle = getSlopeAngle(ghostData.x);
+        ghostData.hit = false;
+      }
     }
 
     // Track rainbow/skin trail
@@ -3250,28 +3322,29 @@
       drawTerrain(night);
       drawCoins();
 
-      // Render ACTUAL #1 Ghost Rider skin + floating crown nickname!
+      // Render ACTUAL #1 Ghost Rider (real jumps/flips/hit flashes if replay exists!)
       if (ghostEnabled && ghostData && state === 'playing') {
         const gx = ghostData.x;
-        const gy = getBaseSlopeY(gx);
-        const ga = getSlopeAngle(gx);
+        const gy = getBaseSlopeY(gx) - (ghostData.dy || 0);
+        const ga = ghostData.angle !== undefined ? ghostData.angle : getSlopeAngle(gx);
         const ghostSkin = SKINS.find((s) => s.id === ghostData.skinId) || SKINS[0];
         ctx.save();
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = ghostData.hit ? (Math.floor(animTick * 16) % 2 === 0 ? 0.15 : 0.65) : 0.48;
         ctx.translate(gx, gy);
         ctx.rotate(ga);
         ctx.scale(1.12, 1.12);
         drawSkinCharacter(ctx, ghostSkin, Math.sin(animTick * 14) * 2);
         ctx.restore();
         // Floating crown & nickname above ghost!
+        const tag = ghostData.replay ? `👑 ${ghostData.name}` : `👑 ${ghostData.name} (페이스)`;
         ctx.save();
         ctx.globalAlpha = 0.9;
         ctx.font = 'bold 12px Galmuri11, monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#000';
-        ctx.fillText(`👑 ${ghostData.name}`, gx + 1, gy - 78);
-        ctx.fillStyle = '#ffd93d';
-        ctx.fillText(`👑 ${ghostData.name}`, gx, gy - 79);
+        ctx.fillText(tag, gx + 1, gy - 78);
+        ctx.fillStyle = ghostData.hit ? '#ff595e' : '#ffd93d';
+        ctx.fillText(tag, gx, gy - 79);
         ctx.textAlign = 'left';
         ctx.restore();
       }
