@@ -42,6 +42,15 @@
   const nickError = document.getElementById('nick-error');
   const lbTabEasy = document.getElementById('lb-tab-easy');
   const lbTabNormal = document.getElementById('lb-tab-normal');
+  const lbTabCommunity = document.getElementById('lb-tab-community');
+  const lbRankingPane = document.getElementById('lb-ranking-pane');
+  const lbCommunityPane = document.getElementById('lb-community-pane');
+  const communityForm = document.getElementById('community-form');
+  const commNick = document.getElementById('comm-nick');
+  const commMsg = document.getElementById('comm-msg');
+  const commError = document.getElementById('comm-error');
+  const communityList = document.getElementById('community-list');
+  const chkGhost = document.getElementById('chk-ghost');
   const btnSound = document.getElementById('btn-sound');
   const btnShop = document.getElementById('btn-shop');
   const titleCoins = document.getElementById('title-coins');
@@ -740,8 +749,81 @@
   let bestScore = 0;
   let passedBest = false;
   let lbViewDiff = 'easy';
+  let currentMapTheme = 'snow'; // 'snow' | 'desert' (alternates each play!)
+  let ghostEnabled = localStorage.getItem('slope_ski_ghost') !== '0';
+  let ghostData = null; // { name, x, score }
   let lastTime = 0;
   let animTick = 0;
+
+  if (chkGhost) {
+    chkGhost.checked = ghostEnabled;
+    chkGhost.addEventListener('change', () => {
+      ghostEnabled = chkGhost.checked;
+      localStorage.setItem('slope_ski_ghost', ghostEnabled ? '1' : '0');
+    });
+  }
+
+  // --- Community Posts (Supabase public.community_posts) ---
+  const COMMUNITY_ENDPOINT = 'https://yyrgitsttxfyvspmyxuq.supabase.co/rest/v1/community_posts';
+
+  async function fetchCommunityPosts() {
+    try {
+      const res = await fetch(`${COMMUNITY_ENDPOINT}?order=created_at.desc&limit=40`, {
+        headers: buildAuthHeaders()
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows)) return rows;
+      }
+    } catch (_) {}
+    return [{ nickname: '운영자', message: '슬로프 스키 커뮤니티! 피드백을 남겨주세요.', created_at: new Date().toISOString() }];
+  }
+
+  async function postCommunityMessage(nickname, message) {
+    try {
+      const res = await fetch(COMMUNITY_ENDPOINT, {
+        method: 'POST',
+        headers: buildAuthHeaders({
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        }),
+        body: JSON.stringify({ nickname: nickname.slice(0, 8), message: message.slice(0, 120) })
+      });
+      if (res.ok) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function formatPostTime(iso) {
+    try {
+      const d = new Date(iso);
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}/${dd} ${hh}:${mi}`;
+    } catch (_) { return ''; }
+  }
+
+  function renderCommunityPosts(rows) {
+    if (!communityList) return;
+    communityList.innerHTML = '';
+    if (!rows.length) {
+      communityList.innerHTML = '<li><div class="comm-meta"><span class="comm-name">안내</span></div><div class="comm-text">첫 한마디를 남겨보세요!</div></li>';
+      return;
+    }
+    for (const r of rows) {
+      const li = document.createElement('li');
+      li.innerHTML = `
+        <div class="comm-meta">
+          <span class="comm-name">${escapeHtml(r.nickname || 'USER')}</span>
+          <span class="comm-time">${formatPostTime(r.created_at)}</span>
+        </div>
+        <div class="comm-text">${escapeHtml(r.message || '')}</div>
+      `;
+      communityList.appendChild(li);
+    }
+  }
 
   // Basic profanity / abuse filter for leaderboard nicknames
   const BAD_WORDS = [
@@ -982,20 +1064,31 @@
 
   function getTodLabel(t) {
     const p = getCyclePos(t);
-    if (p < 0.32) return '☀ 낮';
-    if (p < 0.47) return '🌇 노을';
-    if (p < 0.84) return '🌙 밤';
-    return '🌅 새벽';
+    const mapIcon = currentMapTheme === 'desert' ? '🏜' : '❄';
+    if (p < 0.32) return `${mapIcon} 낮`;
+    if (p < 0.47) return `${mapIcon} 노을`;
+    if (p < 0.84) return `${mapIcon} 밤`;
+    return `${mapIcon} 새벽`;
   }
+
+  const DESERT_STOPS = [
+    { at: 0.0, top: [56, 138, 214], mid: [186, 208, 224], low: [248, 218, 160], mtn: [194, 138, 78], snow: [246, 206, 132] },
+    { at: 0.28, top: [72, 126, 198], mid: [228, 186, 136], low: [252, 206, 138], mtn: [184, 124, 68], snow: [244, 198, 120] },
+    { at: 0.42, top: [88, 44, 96], mid: [216, 98, 62], low: [252, 178, 92], mtn: [122, 62, 54], snow: [232, 164, 108] },
+    { at: 0.56, top: [18, 16, 46], mid: [38, 30, 68], low: [78, 56, 92], mtn: [58, 42, 64], snow: [168, 136, 104] },
+    { at: 0.82, top: [24, 22, 54], mid: [52, 42, 82], low: [96, 68, 98], mtn: [66, 48, 72], snow: [178, 146, 112] },
+    { at: 1.0, top: [56, 138, 214], mid: [186, 208, 224], low: [248, 218, 160], mtn: [194, 138, 78], snow: [246, 206, 132] }
+  ];
 
   function getSkyPalette(t) {
     const p = getCyclePos(t);
-    let a = SKY_STOPS[0];
-    let b = SKY_STOPS[1];
-    for (let i = 0; i < SKY_STOPS.length - 1; i++) {
-      if (p >= SKY_STOPS[i].at && p <= SKY_STOPS[i + 1].at) {
-        a = SKY_STOPS[i];
-        b = SKY_STOPS[i + 1];
+    const stops = currentMapTheme === 'desert' ? DESERT_STOPS : SKY_STOPS;
+    let a = stops[0];
+    let b = stops[1];
+    for (let i = 0; i < stops.length - 1; i++) {
+      if (p >= stops[i].at && p <= stops[i + 1].at) {
+        a = stops[i];
+        b = stops[i + 1];
         break;
       }
     }
@@ -1402,6 +1495,8 @@
   function startGame(diff) {
     ensureAudio();
     difficulty = diff;
+    // Automatically pick / alternate map theme each play (snow <-> desert)!
+    currentMapTheme = currentMapTheme === 'snow' ? 'desert' : 'snow';
     elapsedTime = 0;
     maxSpeedKmh = 0;
     particles = [];
@@ -1449,10 +1544,14 @@
     bgmStep = 0;
     startBGM(175);
 
-    // Fetch current #1 high score for live comparison
+    // Fetch current #1 high score + Ghost Rider name for live comparison
+    ghostData = null;
     fetchLeaderboard(diff).then((list) => {
       if (Array.isArray(list) && list.length > 0) {
-        bestScore = Math.max(...list.map((e) => Number(e.score) || 0));
+        const sorted = [...list].sort((a, b) => b.score - a.score || a.ts - b.ts);
+        const top = sorted[0];
+        bestScore = Number(top.score) || 0;
+        ghostData = { name: top.name || '1등', score: bestScore, x: 180 };
       } else {
         bestScore = 0;
       }
@@ -1517,6 +1616,9 @@
     lbViewDiff = difficulty;
     if (lbTabEasy) lbTabEasy.classList.toggle('active', lbViewDiff === 'easy');
     if (lbTabNormal) lbTabNormal.classList.toggle('active', lbViewDiff === 'normal');
+    if (lbTabCommunity) lbTabCommunity.classList.remove('active');
+    if (lbRankingPane) lbRankingPane.classList.remove('hidden');
+    if (lbCommunityPane) lbCommunityPane.classList.add('hidden');
     if (nickError) nickError.classList.add('hidden');
     lbTitle.textContent = `랭킹 (${lbViewDiff === 'easy' ? '이지' : '노말'})`;
     lbMyRank.textContent = '';
@@ -1888,16 +1990,51 @@
   }
 
   if (lbTabEasy && lbTabNormal) {
-    const switchLbTab = async (diff) => {
-      lbViewDiff = diff;
-      lbTabEasy.classList.toggle('active', diff === 'easy');
-      lbTabNormal.classList.toggle('active', diff === 'normal');
-      lbTitle.textContent = `랭킹 (${diff === 'easy' ? '이지' : '노말'})`;
-      const list = await fetchLeaderboard(diff);
-      renderLeaderboard(list, submittedEntryId && diff === difficulty ? submittedEntryId : null);
+    const switchLbTab = async (tab) => {
+      lbTabEasy.classList.toggle('active', tab === 'easy');
+      lbTabNormal.classList.toggle('active', tab === 'normal');
+      if (lbTabCommunity) lbTabCommunity.classList.toggle('active', tab === 'community');
+
+      if (tab === 'community') {
+        if (lbRankingPane) lbRankingPane.classList.add('hidden');
+        if (lbCommunityPane) lbCommunityPane.classList.remove('hidden');
+        if (commNick && !commNick.value) commNick.value = localStorage.getItem('slope_ski_last_nick') || '';
+        const rows = await fetchCommunityPosts();
+        renderCommunityPosts(rows);
+        return;
+      }
+      if (lbRankingPane) lbRankingPane.classList.remove('hidden');
+      if (lbCommunityPane) lbCommunityPane.classList.add('hidden');
+      lbViewDiff = tab;
+      lbTitle.textContent = `랭킹 (${tab === 'easy' ? '이지' : '노말'})`;
+      const list = await fetchLeaderboard(tab);
+      renderLeaderboard(list, submittedEntryId && tab === difficulty ? submittedEntryId : null);
     };
     lbTabEasy.addEventListener('click', () => switchLbTab('easy'));
     lbTabNormal.addEventListener('click', () => switchLbTab('normal'));
+    if (lbTabCommunity) lbTabCommunity.addEventListener('click', () => switchLbTab('community'));
+  }
+
+  if (communityForm) {
+    communityForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nick = (commNick.value || '').trim().slice(0, 8);
+      const msg = (commMsg.value || '').trim().slice(0, 120);
+      if (!nick || !msg) return;
+      if (isBadNickname(nick) || isBadNickname(msg)) {
+        if (commError) {
+          commError.textContent = '부적절한 표현은 등록할 수 없습니다.';
+          commError.classList.remove('hidden');
+        }
+        return;
+      }
+      if (commError) commError.classList.add('hidden');
+      localStorage.setItem('slope_ski_last_nick', nick);
+      await postCommunityMessage(nick, msg);
+      commMsg.value = '';
+      const rows = await fetchCommunityPosts();
+      renderCommunityPosts(rows);
+    });
   }
 
   scoreForm.addEventListener('submit', async (e) => {
@@ -1987,6 +2124,12 @@
     }
     // In mid-air, keep exact horizontal inertia (player.vx unchanged!)
     player.x += player.vx * dt;
+
+    // Update #1 Ghost Rider smoothly along the course
+    if (ghostData) {
+      const ghostSpeed = BASE_SPEED[difficulty] * (1 + Math.min(0.65, elapsedTime / 520)) * 1.04;
+      ghostData.x = 180 + elapsedTime * ghostSpeed;
+    }
 
     // Track rainbow/skin trail
     const sk = getActiveSkin();
@@ -2236,14 +2379,14 @@
           player.iceShield = true;
           sfxIce();
           haptic([30, 20, 40]);
-          addPopup(pw.x, pw.y - 26, '얼음 보호막! 1회 무적', '#8be9fd');
+          addPopup(pw.x, pw.y - 26, currentMapTheme === 'desert' ? '생수 보호막! 1회 무적' : '얼음 보호막! 1회 무적', '#8be9fd');
           spawnParticles(pw.x, pw.y, 14, '#8be9fd', 150);
         } else {
           player.rainbowTimer = 10.0;
           player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * 2.0);
           sfxClear();
           haptic([40, 20, 40, 20, 70]);
-          addPopup(pw.x, pw.y - 28, '무지개 광속 질주! 10초 무적', '#ffd93d');
+          addPopup(pw.x, pw.y - 28, currentMapTheme === 'desert' ? '신기루 광속 질주! 10초 무적' : '무지개 광속 질주! 10초 무적', '#ffd93d');
           spawnParticles(pw.x, pw.y, 20, '#ff6bff', 200);
         }
       }
@@ -2547,8 +2690,10 @@
       for (let sx = x1; sx < x2; sx += step) pts.push([sx, getBaseSlopeY(sx)]);
       pts.push([x2, getBaseSlopeY(x2)]);
 
-      // Deep ground/rock
-      ctx.fillStyle = night > 0.5 ? '#1c2a44' : '#2d3f5e';
+      // Deep ground/rock (theme-aware: snow vs desert!)
+      ctx.fillStyle = currentMapTheme === 'desert'
+        ? (night > 0.5 ? '#5c3c24' : '#b46f38')
+        : (night > 0.5 ? '#1c2a44' : '#2d3f5e');
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1] + 26);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 26);
@@ -2557,8 +2702,10 @@
       ctx.closePath();
       ctx.fill();
 
-      // Snow top surface
-      ctx.fillStyle = night > 0.5 ? '#c4daf0' : '#eef6ff';
+      // Top surface (white snow vs golden sand!)
+      ctx.fillStyle = currentMapTheme === 'desert'
+        ? (night > 0.5 ? '#c29b61' : '#f6d28b')
+        : (night > 0.5 ? '#c4daf0' : '#eef6ff');
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
@@ -2566,8 +2713,10 @@
       ctx.closePath();
       ctx.fill();
 
-      // Light blue snow shadow band
-      ctx.fillStyle = night > 0.5 ? '#8aa8c8' : '#b9d8f2';
+      // Shadow band
+      ctx.fillStyle = currentMapTheme === 'desert'
+        ? (night > 0.5 ? '#967140' : '#dfb062')
+        : (night > 0.5 ? '#8aa8c8' : '#b9d8f2');
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1] + 18);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 18);
@@ -2755,16 +2904,29 @@
       ctx.fillStyle = '#ffd93d';
       ctx.fillRect(ox + 21, -34, 4, 16);
     } else if (obs.type === 'tree') {
-      // Foreground hazard pine with crisp dark outline + red caution tag
-      ctx.fillStyle = '#5c3a21';
-      ctx.fillRect(-6, -14, 12, 17);
-      ctx.fillStyle = '#15803d';
-      ctx.fillRect(-20, -28, 40, 16);
-      ctx.strokeRect(-20, -28, 40, 16);
-      ctx.fillRect(-15, -42, 30, 16);
-      ctx.strokeRect(-15, -42, 30, 16);
-      ctx.fillRect(-9, -56, 18, 16);
-      ctx.strokeRect(-9, -56, 18, 16);
+      if (currentMapTheme === 'desert') {
+        // Desert saguaro cactus with crisp dark outline!
+        ctx.fillStyle = '#2f855a';
+        ctx.fillRect(-7, -54, 14, 57);
+        ctx.strokeRect(-7, -54, 14, 57);
+        ctx.fillRect(-21, -38, 14, 9);
+        ctx.fillRect(-21, -50, 9, 20);
+        ctx.fillRect(7, -34, 14, 9);
+        ctx.fillRect(12, -46, 9, 20);
+        ctx.strokeRect(-21, -50, 9, 20);
+        ctx.strokeRect(12, -46, 9, 20);
+      } else {
+        // Foreground hazard pine with crisp dark outline
+        ctx.fillStyle = '#5c3a21';
+        ctx.fillRect(-6, -14, 12, 17);
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(-20, -28, 40, 16);
+        ctx.strokeRect(-20, -28, 40, 16);
+        ctx.fillRect(-15, -42, 30, 16);
+        ctx.strokeRect(-15, -42, 30, 16);
+        ctx.fillRect(-9, -56, 18, 16);
+        ctx.strokeRect(-9, -56, 18, 16);
+      }
     } else if (obs.type === 'rudolph') {
       // Rudolph + sleigh!
       ctx.fillStyle = '#991b1b';
@@ -2821,19 +2983,20 @@
       ctx.fillStyle = '#ff2e43';
       ctx.fillRect(ox + 9, -48, 18, 3);
     } else {
-      // Rideable obstacle house! (bright flat-ish launchable roof strip)
-      ctx.fillStyle = '#9e5420';
+      // Rideable obstacle house (sand-house in desert, red cabin in snow!)
+      const isDesert = currentMapTheme === 'desert';
+      ctx.fillStyle = isDesert ? '#d4a373' : '#9e5420';
       ctx.fillRect(ox, -36, obs.w, 42);
       ctx.strokeRect(ox, -36, obs.w, 42);
-      ctx.fillStyle = '#4a2912';
+      ctx.fillStyle = isDesert ? '#7f5539' : '#4a2912';
       ctx.fillRect(ox + 14, -22, 16, 24);
       ctx.fillStyle = night > 0.2 ? '#ffe46b' : '#ffd93d';
       ctx.fillRect(ox + 48, -26, 22, 16);
       ctx.strokeStyle = '#111625';
       ctx.lineWidth = 2.5;
       ctx.strokeRect(ox + 48, -26, 22, 16);
-      // Bold crimson roof with rideable cyan edge glow
-      ctx.fillStyle = '#e02f36';
+      // Bold roof with rideable cyan edge glow
+      ctx.fillStyle = isDesert ? '#b07d62' : '#e02f36';
       ctx.beginPath();
       ctx.moveTo(ox - 8, -36);
       ctx.lineTo(0, -64);
@@ -3004,6 +3167,31 @@
       drawTerrain(night);
       drawCoins();
 
+      // Render #1 Ghost Rider if checkbox is enabled!
+      if (ghostEnabled && ghostData && state === 'playing') {
+        const gx = ghostData.x;
+        const gy = getBaseSlopeY(gx);
+        const ga = getSlopeAngle(gx);
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        ctx.translate(gx, gy);
+        ctx.rotate(ga);
+        ctx.scale(1.12, 1.12);
+        drawSkinCharacter(ctx, SKINS[0], Math.sin(animTick * 14) * 2);
+        ctx.restore();
+        // Floating crown & nickname above ghost!
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        ctx.font = 'bold 12px Galmuri11, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000';
+        ctx.fillText(`👑 ${ghostData.name}`, gx + 1, gy - 78);
+        ctx.fillStyle = '#ffd93d';
+        ctx.fillText(`👑 ${ghostData.name}`, gx, gy - 79);
+        ctx.textAlign = 'left';
+        ctx.restore();
+      }
+
       for (const obs of world.obstacles) {
         if (obs.x + obs.w < camera.x - 160 || obs.x > camera.x + viewW / camera.zoom + 180) continue;
         drawObstacle(obs, night);
@@ -3045,9 +3233,11 @@
       ctx.fill();
     }
 
-    // Foreground falling snow
+    // Foreground falling snow (or warm desert sand grains!)
     for (const s of snowFlakes) {
-      ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha})`;
+      ctx.fillStyle = currentMapTheme === 'desert'
+        ? `rgba(246, 210, 139, ${s.alpha * 0.7})`
+        : `rgba(255, 255, 255, ${s.alpha})`;
       ctx.fillRect(s.x, s.y, s.size, s.size);
     }
 
