@@ -227,6 +227,48 @@ body {
   margin-bottom: 10px;
 }
 
+.auth-bar {
+  width: 100%;
+}
+
+.btn-google {
+  background: #ffffff;
+  color: #1f2937;
+  font-size: 13px;
+  padding: 9px 12px;
+  width: 100%;
+  border-color: #dbeafe;
+}
+
+.auth-user-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: rgba(92, 225, 230, 0.14);
+  border: 2px solid var(--accent-cyan);
+  padding: 6px 10px;
+}
+
+.auth-user-name {
+  font-size: 11px;
+  color: var(--accent-cyan);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-logout-btn {
+  font-family: inherit;
+  font-size: 10px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--text-light);
+  border: 2px solid var(--text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .btn-shop {
   background: #ffd93d;
   font-size: 14px;
