@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>슬로프 스키</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.39.0/dist/galmuri.css" />
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -80,24 +80,30 @@
         <h1 class="game-title">슬로프 스키</h1>
         <p class="title-desc">왼쪽: 백플립 · 가운데: 제자리 점프 · 오른쪽: 프런트플립</p>
         <div class="difficulty-buttons">
-          <button id="btn-easy" class="pixel-btn btn-easy" type="button">이지</button>
-          <button id="btn-normal" class="pixel-btn btn-normal" type="button">노말</button>
+          <button id="btn-easy" class="pixel-btn btn-easy diff-btn selected" type="button">이지</button>
+          <button id="btn-normal" class="pixel-btn btn-normal diff-btn" type="button">노말</button>
         </div>
-        <div class="map-selector" id="map-selector">
-          <button type="button" class="map-chip active" data-map="random">🎲 랜덤</button>
-          <button type="button" class="map-chip" data-map="snow">❄ 설원</button>
-          <button type="button" class="map-chip" data-map="desert">🏜 사막</button>
-          <button type="button" class="map-chip" data-map="volcano">🌋 화산</button>
-          <button type="button" class="map-chip" data-map="neon">🌃 네온</button>
-          <button type="button" class="map-chip" data-map="moon">🌕 달</button>
+        <div class="map-slider-wrap">
+          <div class="map-slider-label">맵 선택: <span id="map-slider-name">🎲 랜덤</span></div>
+          <input id="map-slider" class="map-slider" type="range" min="0" max="5" step="1" value="0" aria-label="맵 선택" />
+          <div class="map-slider-ticks">
+            <span data-idx="0">🎲</span>
+            <span data-idx="1">❄</span>
+            <span data-idx="2">🏜</span>
+            <span data-idx="3">🌋</span>
+            <span data-idx="4">🌃</span>
+            <span data-idx="5">🌕</span>
+          </div>
         </div>
+        <button id="btn-play" class="pixel-btn btn-play" type="button">▶ PLAY</button>
         <label class="ghost-option">
           <input id="chk-ghost" type="checkbox" checked />
           <span>👻 1등 고스트 라이더 보기</span>
         </label>
         <div class="title-sub-info">
-          <span>이지: 약 5분 완주 코스</span> · <span>노말: 약 10분 도전 코스</span>
+          <span>이지: 약 3분 완주</span> · <span>노말: 약 5분 도전</span>
         </div>
+        <div id="guest-note" class="guest-note">비로그인 상태: 코인은 미연동 · 랭킹/한마디는 가능</div>
         <div class="title-tools">
           <div id="auth-bar" class="auth-bar">
             <button id="btn-google-login" class="pixel-btn btn-google" type="button">G 구글 로그인 (클라우드 저장)</button>
@@ -216,9 +222,10 @@
             <ul id="leaderboard-list" class="leaderboard-list"></ul>
           </div>
           <div id="lb-community-pane" class="hidden">
-            <form id="community-form" class="community-form">
-              <div class="comm-row-top">
-                <input id="comm-nick" type="text" maxlength="8" placeholder="닉네임" autocomplete="off" required />
+            <div id="comm-locked-msg" class="comm-locked-msg">리더보드에 먼저 등록해 주세요!</div>
+            <form id="community-form" class="community-form hidden">
+              <div class="comm-author-row">
+                <span class="comm-author-badge">작성자: <strong id="comm-author-name"></strong></span>
                 <button class="pixel-btn btn-submit" type="submit">작성</button>
               </div>
               <textarea id="comm-msg" rows="2" maxlength="120" placeholder="피드백 / 한마디 남기기 (최대 120자)" required></textarea>
@@ -239,6 +246,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=20"></script>
+  <script src="game.js?v=21"></script>
 </body>
 </html>
