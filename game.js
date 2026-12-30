@@ -1094,14 +1094,20 @@
   // --- Resize ---
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewW = window.innerWidth;
-    viewH = window.innerHeight;
+    const wrap = document.getElementById('game-wrapper');
+    const rect = wrap ? wrap.getBoundingClientRect() : null;
+    viewW = Math.max(rect && rect.width ? rect.width : 0, window.innerWidth, document.documentElement.clientWidth || 0);
+    viewH = Math.max(rect && rect.height ? rect.height : 0, window.innerHeight, document.documentElement.clientHeight || 0);
     canvas.width = Math.floor(viewW * dpr);
     canvas.height = Math.floor(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resize);
+  }
   resize();
 
   // --- Atmosphere setup ---
