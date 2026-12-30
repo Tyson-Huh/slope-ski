@@ -973,6 +973,8 @@ select {
 .pixel-panel {
   width: 100%;
   max-width: 460px;
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
   background: var(--panel-bg);
   border: 4px solid var(--panel-border);
   box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.55);
@@ -1273,5 +1275,95 @@ select {
   .pixel-btn {
     font-size: 16px;
     padding: 10px 16px;
+  }
+}
+
+/* Short landscape phones (e.g. iPhone rotated 844x390) */
+@media (max-height: 520px) and (orientation: landscape) {
+  #hud {
+    padding:
+      calc(env(safe-area-inset-top, 0px) + 6px)
+      max(18px, env(safe-area-inset-right, 0px))
+      calc(env(safe-area-inset-bottom, 0px) + 6px)
+      max(18px, env(safe-area-inset-left, 0px));
+  }
+  .hud-header {
+    gap: 4px;
+  }
+  .progress-wrap {
+    padding: 3px 8px;
+  }
+  .prog-track {
+    height: 8px;
+  }
+  .hud-box {
+    padding: 3px 8px;
+    min-width: 70px;
+  }
+  .hud-value {
+    font-size: 15px;
+  }
+  .hud-hearts {
+    font-size: 14px;
+  }
+  .hud-best-bar {
+    font-size: 10px;
+    padding: 1px 8px;
+  }
+  .hud-powerups {
+    min-height: 0;
+  }
+  .hud-pause-btn {
+    min-width: 36px;
+    width: 36px;
+    font-size: 13px;
+  }
+  #touch-hints {
+    gap: 10px;
+  }
+  .touch-zone-hint {
+    padding: 4px 8px;
+    font-size: 11px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .touch-zone-hint small {
+    font-size: 9px;
+  }
+  .pixel-panel {
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 14px 16px;
+  }
+  .game-title {
+    font-size: 26px;
+    margin-bottom: 6px;
+  }
+  .title-desc,
+  .title-sub-info,
+  .guest-note {
+    margin-bottom: 6px;
+  }
+  .btn-play {
+    padding: 9px 16px;
+    font-size: 16px;
+    margin-bottom: 6px;
+  }
+}
+
+/* Foldables (4:3 / near-square) & tablets */
+@media (min-width: 600px) and (max-width: 1100px) and (min-height: 521px) {
+  .pixel-panel {
+    max-width: 500px;
+  }
+  .hud-box {
+    padding: 6px 12px;
+  }
+  .touch-zone-hint {
+    max-width: 240px;
+    font-size: 13px;
+    padding: 10px 10px;
   }
 }
