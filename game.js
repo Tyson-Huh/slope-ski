@@ -833,6 +833,10 @@
       selectedMapMode = SLIDER_MODES[idx];
       localStorage.setItem('slope_ski_map_mode', selectedMapMode);
       updateMapSliderUI();
+      if (soundOn && state === 'title') {
+        ensureAudio();
+        startBGM();
+      }
     });
   }
   document.querySelectorAll('.map-slider-ticks span').forEach((sp) => {
@@ -1021,65 +1025,274 @@
     } catch (_) {}
   }
 
-  // --- 8-bit Retro Chiptune BGM (Web Audio loop) ---
-  const BGM_MELODY = [
-    523, 659, 784, 659, 587, 698, 880, 698,
-    523, 659, 784, 1046, 880, 784, 659, 587,
-    440, 523, 659, 523, 494, 587, 784, 587,
-    523, 659, 784, 659, 587, 523, 0, 0
-  ];
-  const BGM_BASS = [
-    131, 0, 131, 0, 147, 0, 147, 0,
-    131, 0, 165, 0, 175, 0, 147, 0,
-    110, 0, 110, 0, 123, 0, 123, 0,
-    131, 0, 131, 0, 98, 0, 131, 0
-  ];
+  // --- Multi-Channel Dynamic Web Audio Soundtrack (v26) ---
+  // Inspired by classic downhill/arcade games: warm filtered synths, chord pads,
+  // driving bass, noise-based percussion, and subtle echo/delay for space & snow!
+  let bgmBus = null;
+  let bgmDelay = null;
+  let bgmDelayGain = null;
+  let bgmFilter = null;
+  let noiseBuf = null;
+  let currentBgmTrack = 'title';
 
-  const BGM_TENSE_MELODY = [
-    523, 622, 740, 622, 587, 698, 831, 698,
-    523, 622, 784, 932, 831, 740, 622, 587,
-    466, 554, 698, 554, 523, 622, 740, 622,
-    523, 622, 784, 1046, 932, 784, 698, 0
-  ];
+  function getBgmBus(ac) {
+    if (bgmBus && bgmBus.context === ac) return { bus: bgmBus, delay: bgmDelayGain, filter: bgmFilter };
+    bgmFilter = ac.createBiquadFilter();
+    bgmFilter.type = 'lowpass';
+    bgmFilter.frequency.value = 3200;
+    bgmFilter.Q.value = 0.7;
 
-  function startBGM(tempoMs = 175) {
-    if (bgmTimer && currentBgmTempo === tempoMs) return;
+    bgmBus = ac.createGain();
+    bgmBus.gain.value = 0.55;
+
+    bgmDelay = ac.createDelay(0.5);
+    bgmDelay.delayTime.value = 0.24;
+    bgmDelayGain = ac.createGain();
+    bgmDelayGain.gain.value = 0.22;
+    const delayFb = ac.createGain();
+    delayFb.gain.value = 0.32;
+    bgmDelay.connect(delayFb);
+    delayFb.connect(bgmDelay);
+    bgmDelay.connect(bgmDelayGain);
+    bgmDelayGain.connect(ac.destination);
+
+    bgmBus.connect(bgmFilter);
+    bgmFilter.connect(ac.destination);
+    bgmFilter.connect(bgmDelay);
+
+    // Reusable noise buffer for drums / shakers
+    const len = Math.floor(ac.sampleRate * 0.25);
+    noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+    return { bus: bgmBus, delay: bgmDelayGain, filter: bgmFilter };
+  }
+
+  function synthNote(ac, dest, freq, type, dur, vol, when, filterFreq) {
+    if (!freq || freq <= 0) return;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, when);
+    g.gain.setValueAtTime(0.0001, when);
+    g.gain.linearRampToValueAtTime(vol, when + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+    if (filterFreq) {
+      const f = ac.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(filterFreq, when);
+      osc.connect(f);
+      f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(dest);
+    osc.start(when);
+    osc.stop(when + dur + 0.02);
+  }
+
+  function synthPad(ac, dest, freqs, dur, vol, when) {
+    for (const freq of freqs) {
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, when);
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(vol, when + dur * 0.22);
+      g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(when);
+      osc.stop(when + dur + 0.03);
+    }
+  }
+
+  function synthKick(ac, dest, when, vol = 0.13) {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145, when);
+    osc.frequency.exponentialRampToValueAtTime(42, when + 0.11);
+    g.gain.setValueAtTime(vol, when);
+    g.gain.exponentialRampToValueAtTime(0.001, when + 0.15);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(when);
+    osc.stop(when + 0.17);
+  }
+
+  function synthSnare(ac, dest, when, vol = 0.06, cutoff = 1800) {
+    if (!noiseBuf) return;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = ac.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(cutoff, when);
+    f.Q.value = 0.8;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(vol, when);
+    g.gain.exponentialRampToValueAtTime(0.001, when + 0.11);
+    src.connect(f);
+    f.connect(g);
+    g.connect(dest);
+    src.start(when);
+    src.stop(when + 0.12);
+  }
+
+  function synthHat(ac, dest, when, vol = 0.028, dur = 0.045) {
+    if (!noiseBuf) return;
+    const src = ac.createBufferSource();
+    src.buffer = noiseBuf;
+    const f = ac.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.setValueAtTime(6200, when);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(vol, when);
+    g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(dest);
+    src.start(when);
+    src.stop(when + dur + 0.01);
+  }
+
+  // Note frequency helper (MIDI -> Hz)
+  const nz = (m) => (m ? 440 * Math.pow(2, (m - 69) / 12) : 0);
+
+  // 7 distinct 16-step (or 32-step) tracks
+  const BGM_TRACKS = {
+    // Cozy winter arcade lounge for Title Screen
+    title: {
+      tempo: 205, cutoff: 2600, delay: 0.28, leadType: 'triangle', leadVol: 0.075, bassVol: 0.085,
+      mel:  [72, 0, 76, 79, 0, 76, 74, 0, 71, 0, 74, 79, 0, 76, 72, 0, 69, 0, 72, 76, 0, 74, 72, 0, 71, 0, 74, 76, 79, 0, 76, 0],
+      bass: [48, 0, 0, 0, 48, 0, 55, 0, 47, 0, 0, 0, 50, 0, 55, 0, 45, 0, 0, 0, 45, 0, 52, 0, 43, 0, 0, 0, 50, 0, 55, 0],
+      chords: [[60, 64, 67, 71], [59, 62, 67, 71], [57, 60, 64, 67], [55, 59, 62, 67]],
+      kick:  [1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,0,0],
+      snare: [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0],
+      hat:   [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0]
+    },
+    // Upbeat victory Rhodes-like groove for Leaderboard / Result Screen
+    leaderboard: {
+      tempo: 215, cutoff: 2800, delay: 0.24, leadType: 'sine', leadVol: 0.085, bassVol: 0.09,
+      mel:  [76, 0, 79, 81, 0, 79, 76, 0, 74, 0, 76, 79, 0, 74, 72, 0, 72, 0, 76, 79, 0, 81, 84, 0, 83, 0, 79, 76, 74, 0, 72, 0],
+      bass: [48, 0, 55, 0, 48, 0, 52, 0, 50, 0, 57, 0, 50, 0, 55, 0, 45, 0, 52, 0, 45, 0, 52, 0, 43, 0, 50, 0, 55, 0, 47, 0],
+      chords: [[60, 64, 67, 71], [62, 65, 69, 72], [57, 60, 64, 67], [55, 59, 62, 65]],
+      kick:  [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,0,0],
+      snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      hat:   [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0]
+    },
+    // Snow: warm sparkling major downhill melody (gentle sleigh-bell hats)
+    snow: {
+      tempo: 165, cutoff: 3400, delay: 0.28, leadType: 'triangle', leadVol: 0.09, bassVol: 0.10,
+      mel:  [72, 0, 76, 79, 84, 79, 76, 0, 74, 0, 77, 81, 79, 77, 74, 0, 76, 0, 79, 84, 86, 84, 79, 0, 77, 76, 74, 72, 74, 0, 76, 0],
+      bass: [48, 0, 55, 0, 48, 0, 55, 0, 50, 0, 57, 0, 50, 0, 55, 0, 45, 0, 52, 0, 45, 0, 52, 0, 41, 0, 48, 0, 43, 0, 55, 0],
+      chords: [[60, 64, 67, 71], [62, 65, 69, 72], [57, 60, 64, 67], [53, 57, 60, 64]],
+      kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0],
+      snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      hat:   [1,1,1,0, 1,1,1,0, 1,1,1,0, 1,1,1,1]
+    },
+    // Desert: dry sunlit Phrygian Dominant (Hijaz) oud-like pluck + conga/shaker rhythm
+    desert: {
+      tempo: 162, cutoff: 2500, delay: 0.18, leadType: 'sawtooth', leadVol: 0.052, bassVol: 0.105,
+      mel:  [69, 0, 70, 73, 74, 73, 70, 0, 69, 70, 73, 76, 74, 73, 70, 69, 74, 0, 76, 77, 76, 74, 73, 0, 70, 0, 73, 74, 73, 70, 69, 0],
+      bass: [45, 0, 45, 52, 45, 0, 45, 52, 46, 0, 46, 53, 45, 0, 52, 0, 50, 0, 50, 57, 45, 0, 52, 0, 46, 0, 46, 50, 45, 0, 45, 0],
+      chords: [[57, 61, 64], [58, 62, 65], [62, 65, 69], [57, 61, 64]],
+      kick:  [1,0,0,1, 0,0,1,0, 1,0,0,1, 0,0,1,0],
+      snare: [0,0,1,0, 0,1,0,0, 0,0,1,0, 1,0,0,1],
+      hat:   [1,1,0,1, 1,0,1,1, 1,1,0,1, 1,0,1,1]
+    },
+    // Volcano: high-energy magma rush (driving rock-synth minor riff + double kick!)
+    volcano: {
+      tempo: 142, cutoff: 3800, delay: 0.12, leadType: 'sawtooth', leadVol: 0.058, bassVol: 0.115,
+      mel:  [64, 64, 67, 64, 71, 69, 67, 0, 64, 64, 67, 72, 71, 69, 66, 0, 60, 60, 64, 67, 71, 67, 64, 0, 62, 62, 66, 69, 74, 71, 69, 66],
+      bass: [40, 40, 40, 40, 43, 43, 47, 47, 40, 40, 40, 40, 48, 48, 47, 45, 36, 36, 36, 36, 43, 43, 40, 40, 38, 38, 38, 38, 42, 42, 47, 47],
+      chords: [[52, 55, 59], [52, 55, 59], [48, 52, 55], [50, 54, 57]],
+      kick:  [1,0,1,0, 1,0,0,1, 1,0,1,0, 1,0,1,0],
+      snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1],
+      hat:   [1,1,1,1, 1,1,1,1, 1,1,1,1, 1,1,1,1]
+    },
+    // Neon City: classic OutRun synthwave (punchy octave bass + lush gated groove)
+    neon: {
+      tempo: 148, cutoff: 4200, delay: 0.25, leadType: 'sawtooth', leadVol: 0.052, bassVol: 0.11,
+      mel:  [72, 0, 75, 79, 84, 0, 82, 79, 77, 0, 79, 82, 84, 0, 79, 75, 74, 0, 77, 81, 86, 0, 84, 81, 79, 0, 82, 84, 87, 0, 84, 79],
+      bass: [36, 48, 36, 48, 36, 48, 36, 48, 41, 53, 41, 53, 41, 53, 41, 53, 38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 43, 55, 43, 55],
+      chords: [[60, 63, 67, 70], [53, 56, 60, 63], [58, 62, 65, 69], [55, 58, 62, 65]],
+      kick:  [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0],
+      snare: [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0],
+      hat:   [0,1,1,0, 0,1,1,0, 0,1,1,0, 0,1,1,1]
+    },
+    // Moon / Space: weightless Lydian cosmic void with lush echo & crystalline arps
+    moon: {
+      tempo: 225, cutoff: 2100, delay: 0.42, leadType: 'sine', leadVol: 0.08, bassVol: 0.085,
+      mel:  [72, 0, 0, 78, 0, 0, 79, 0, 83, 0, 0, 79, 0, 76, 0, 0, 74, 0, 0, 78, 0, 0, 81, 0, 84, 0, 0, 81, 0, 79, 0, 0],
+      bass: [48, 0, 0, 0, 0, 0, 0, 0, 43, 0, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, 0, 41, 0, 0, 0, 0, 0, 0, 0],
+      chords: [[60, 64, 67, 74], [55, 59, 62, 69], [57, 60, 64, 71], [53, 57, 60, 66]],
+      kick:  [1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+      snare: [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0],
+      hat:   [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0]
+    }
+  };
+
+  function getActiveBgmTrack() {
+    if (state === 'title') {
+      return selectedMapMode && selectedMapMode !== 'random' ? selectedMapMode : 'title';
+    }
+    if (state === 'gameover') return 'leaderboard';
+    return BGM_TRACKS[currentMapTheme] ? currentMapTheme : 'snow';
+  }
+
+  function startBGM(tempoOverrideMs) {
+    const trackKey = getActiveBgmTrack();
+    const tr = BGM_TRACKS[trackKey] || BGM_TRACKS.snow;
+    const tempoMs = typeof tempoOverrideMs === 'number' && tempoOverrideMs < 150 ? tempoOverrideMs : tr.tempo;
+    if (bgmTimer && currentBgmTrack === trackKey && currentBgmTempo === tempoMs) return;
     stopBGM();
     if (!soundOn) return;
+    currentBgmTrack = trackKey;
     currentBgmTempo = tempoMs;
+
     bgmTimer = setInterval(() => {
-      if (!soundOn || state !== 'playing' || paused) return;
+      if (!soundOn || paused) return;
       const ac = ensureAudio();
-      if (!ac) return;
+      if (!ac || ac.state === 'suspended') return;
       const now = ac.currentTime;
-      const nearOrBeaten = bestScore > 0 && player && player.score >= bestScore * 0.8;
-      const mel = nearOrBeaten ? BGM_TENSE_MELODY : BGM_MELODY;
-      const mFreq = mel[bgmStep % mel.length];
-      const bFreq = BGM_BASS[bgmStep % BGM_BASS.length];
-      if (mFreq > 0) {
-        const osc = ac.createOscillator();
-        const g = ac.createGain();
-        osc.type = nearOrBeaten ? 'sawtooth' : 'square';
-        osc.frequency.setValueAtTime(mFreq, now);
-        g.gain.setValueAtTime(nearOrBeaten ? 0.025 : 0.028, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        osc.connect(g);
-        g.connect(ac.destination);
-        osc.start(now);
-        osc.stop(now + 0.13);
+      const { bus, delay, filter } = getBgmBus(ac);
+
+      const liveKey = getActiveBgmTrack();
+      const t = BGM_TRACKS[liveKey] || BGM_TRACKS.snow;
+      const intense = state === 'playing' && ((bestScore > 0 && player && player.score >= bestScore * 0.8) || (player && player.rainbowTimer > 0));
+      filter.frequency.setTargetAtTime(intense ? Math.min(5400, t.cutoff + 1200) : t.cutoff, now, 0.08);
+      delay.gain.setTargetAtTime(t.delay, now, 0.08);
+
+      const idx32 = bgmStep % 32;
+      const idx16 = bgmStep % 16;
+
+      // 1. Lead melody (warmly filtered so no harsh "삐끼삐끼"!)
+      const mMidi = t.mel[idx32];
+      if (mMidi > 0) {
+        const leadDur = liveKey === 'moon' ? 0.55 : liveKey === 'title' ? 0.28 : 0.16;
+        synthNote(ac, bus, nz(mMidi), t.leadType, leadDur, t.leadVol * (intense ? 1.12 : 1), now, t.cutoff * 1.1);
       }
-      if (bFreq > 0) {
-        const osc = ac.createOscillator();
-        const g = ac.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(bFreq, now);
-        g.gain.setValueAtTime(0.036, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.connect(g);
-        g.connect(ac.destination);
-        osc.start(now);
-        osc.stop(now + 0.15);
+
+      // 2. Warm chord pad every 8 steps
+      if (idx32 % 8 === 0) {
+        const ch = t.chords[Math.floor(idx32 / 8) % t.chords.length];
+        synthPad(ac, bus, ch.map(nz), (tempoMs * 8) / 1000 * 0.96, liveKey === 'moon' ? 0.032 : 0.022, now);
       }
+
+      // 3. Driving bassline
+      const bMidi = t.bass[idx32];
+      if (bMidi > 0) {
+        const bDur = liveKey === 'moon' ? 0.95 : liveKey === 'volcano' ? 0.12 : 0.2;
+        synthNote(ac, bus, nz(bMidi), liveKey === 'volcano' || liveKey === 'neon' ? 'sawtooth' : 'triangle', bDur, t.bassVol, now, 520);
+      }
+
+      // 4. Percussion groove (kick / snare / hi-hat)
+      if (t.kick[idx16]) synthKick(ac, bus, now, liveKey === 'volcano' ? 0.15 : 0.12);
+      if (t.snare[idx16]) synthSnare(ac, bus, now, liveKey === 'desert' ? 0.055 : 0.062, liveKey === 'desert' ? 950 : 1900);
+      if (t.hat[idx16] || (intense && idx16 % 2 === 1)) synthHat(ac, bus, now, intense ? 0.034 : 0.024, 0.04);
+
       bgmStep++;
     }, tempoMs);
   }
@@ -1090,6 +1303,17 @@
       bgmTimer = null;
     }
   }
+
+  // Unlock Web Audio on first user interaction so Title / Map Preview BGM plays right away!
+  const unlockBgmOnce = () => {
+    if (!soundOn) return;
+    ensureAudio();
+    startBGM();
+    window.removeEventListener('pointerdown', unlockBgmOnce);
+    window.removeEventListener('keydown', unlockBgmOnce);
+  };
+  window.addEventListener('pointerdown', unlockBgmOnce, { passive: true });
+  window.addEventListener('keydown', unlockBgmOnce, { passive: true });
 
   // --- Resize ---
   function resize() {
@@ -1757,7 +1981,7 @@
     if (pauseScreen) pauseScreen.classList.add('hidden');
     if (btnPause) btnPause.textContent = '❚❚';
     bgmStep = 0;
-    startBGM(175);
+    startBGM();
 
     // Fetch current #1 high score + REAL Ghost Replay if recorded!
     ghostData = null;
@@ -1807,7 +2031,9 @@
 
   async function endGame(cleared) {
     state = 'gameover';
-    stopBGM();
+    bgmStep = 0;
+    if (soundOn) startBGM();
+    else stopBGM();
     player.cleared = cleared;
     player.dead = !cleared;
 
@@ -2190,6 +2416,8 @@
     gameoverScreen.classList.add('hidden');
     hud.classList.add('hidden');
     titleScreen.classList.remove('hidden');
+    bgmStep = 0;
+    if (soundOn) startBGM();
   });
 
   function toggleSound() {
@@ -2197,8 +2425,8 @@
     const label = soundOn ? '🔊 사운드 ON' : '🔇 사운드 OFF';
     btnSound.textContent = label;
     if (hudSoundBtn) hudSoundBtn.textContent = soundOn ? '🔊' : '🔇';
-    if (soundOn && state === 'playing') startBGM();
-    else if (!soundOn) stopBGM();
+    if (soundOn) startBGM();
+    else stopBGM();
   }
 
   btnSound.addEventListener('click', toggleSound);
@@ -2227,11 +2455,12 @@
   if (btnQuit) {
     btnQuit.addEventListener('click', () => {
       paused = false;
-      stopBGM();
       state = 'title';
       pauseScreen.classList.add('hidden');
       hud.classList.add('hidden');
       titleScreen.classList.remove('hidden');
+      if (soundOn) startBGM();
+      else stopBGM();
     });
   }
 
