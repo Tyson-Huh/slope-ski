@@ -37,12 +37,10 @@ body {
 }
 
 button,
-label,
-div,
-span,
-h1,
-h2,
-p {
+input,
+textarea,
+select {
+  font-family: 'Galmuri11', 'Courier New', monospace;
   touch-action: manipulation;
 }
 
@@ -441,19 +439,26 @@ p {
 }
 
 .community-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
-.comm-row {
+.comm-row-top {
   display: flex;
   gap: 6px;
+  width: 100%;
+  align-items: stretch;
 }
 
 #comm-nick {
-  width: 82px;
-  font-family: inherit;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  font-family: 'Galmuri11', 'Courier New', monospace;
   font-size: 16px;
-  padding: 7px 6px;
+  padding: 7px 8px;
   border: 2px solid var(--panel-border);
   background: #0c1322;
   color: var(--text-light);
@@ -462,15 +467,19 @@ p {
 }
 
 #comm-msg {
-  flex: 1;
-  font-family: inherit;
+  width: 100%;
+  min-width: 0;
+  font-family: 'Galmuri11', 'Courier New', monospace;
   font-size: 16px;
-  padding: 7px 6px;
+  line-height: 1.4;
+  padding: 7px 8px;
   border: 2px solid var(--panel-border);
   background: #0c1322;
   color: var(--text-light);
+  resize: none;
   user-select: text;
   -webkit-user-select: text;
+  white-space: pre-wrap;
 }
 
 .community-list {
@@ -484,7 +493,7 @@ p {
 
 .community-list li {
   display: grid;
-  grid-template-columns: 92px 1fr;
+  grid-template-columns: 82px minmax(0, 1fr);
   gap: 8px;
   padding: 7px 8px;
   background: rgba(255, 255, 255, 0.05);
@@ -497,12 +506,14 @@ p {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .comm-name {
   font-size: 12px;
   color: var(--accent-yellow);
-  word-break: break-all;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .comm-time {
@@ -513,7 +524,10 @@ p {
 .comm-text {
   font-size: 12px;
   color: var(--text-light);
-  line-height: 1.4;
+  line-height: 1.45;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 
@@ -791,8 +805,9 @@ p {
   background: var(--panel-bg);
   border: 4px solid var(--panel-border);
   box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.55);
-  padding: 22px 20px;
+  padding: 22px 16px;
   text-align: center;
+  overflow-x: hidden;
 }
 
 .title-snow-deco {
@@ -962,13 +977,17 @@ p {
 .nick-row {
   display: flex;
   gap: 8px;
+  width: 100%;
+  align-items: stretch;
 }
 
 #nickname-input {
   flex: 1;
-  font-family: inherit;
+  min-width: 0;
+  width: 100%;
+  font-family: 'Galmuri11', 'Courier New', monospace;
   font-size: 16px;
-  padding: 10px;
+  padding: 8px 10px;
   border: 3px solid var(--panel-border);
   background: #0c1322;
   color: var(--text-light);
@@ -1054,7 +1073,19 @@ p {
 
 .result-actions {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.result-actions-row {
+  display: flex;
   gap: 10px;
+}
+
+.btn-share-full {
+  width: 100%;
+  font-size: 14px;
+  padding: 10px 12px;
 }
 
 @media (max-width: 480px) {
