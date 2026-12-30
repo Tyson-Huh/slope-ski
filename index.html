@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>슬로프 스키</title>
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -82,6 +82,10 @@
           <button id="btn-easy" class="pixel-btn btn-easy" type="button">이지</button>
           <button id="btn-normal" class="pixel-btn btn-normal" type="button">노말</button>
         </div>
+        <label class="ghost-option">
+          <input id="chk-ghost" type="checkbox" checked />
+          <span>👻 1등 고스트 라이더 보기</span>
+        </label>
         <div class="title-sub-info">
           <span>이지: 약 5분 완주 코스</span> · <span>노말: 약 10분 도전 코스</span>
         </div>
@@ -192,13 +196,27 @@
           <div class="lb-tabs">
             <button id="lb-tab-easy" class="lb-tab active" type="button">이지</button>
             <button id="lb-tab-normal" class="lb-tab" type="button">노말</button>
+            <button id="lb-tab-community" class="lb-tab" type="button">커뮤니티</button>
           </div>
-          <div class="lb-header">
-            <span id="lb-title">랭킹 (이지)</span>
-            <span id="lb-mode-badge" class="lb-mode-badge">온라인 랭킹</span>
+          <div id="lb-ranking-pane">
+            <div class="lb-header">
+              <span id="lb-title">랭킹 (이지)</span>
+              <span id="lb-mode-badge" class="lb-mode-badge">온라인 랭킹</span>
+            </div>
+            <div id="lb-my-rank" class="lb-my-rank"></div>
+            <ul id="leaderboard-list" class="leaderboard-list"></ul>
           </div>
-          <div id="lb-my-rank" class="lb-my-rank"></div>
-          <ul id="leaderboard-list" class="leaderboard-list"></ul>
+          <div id="lb-community-pane" class="hidden">
+            <form id="community-form" class="community-form">
+              <div class="comm-row">
+                <input id="comm-nick" type="text" maxlength="8" placeholder="닉네임" autocomplete="off" required />
+                <input id="comm-msg" type="text" maxlength="120" placeholder="피드백 / 한마디 남기기" autocomplete="off" required />
+                <button class="pixel-btn btn-submit" type="submit">작성</button>
+              </div>
+              <div id="comm-error" class="nick-error hidden"></div>
+            </form>
+            <ul id="community-list" class="community-list"></ul>
+          </div>
         </div>
 
         <div class="result-actions">
@@ -210,6 +228,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=12"></script>
+  <script src="game.js?v=13"></script>
 </body>
 </html>
