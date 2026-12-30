@@ -1683,10 +1683,10 @@
       if (hudBestScore) hudBestScore.textContent = String(bestScore);
     }).catch(() => {});
 
-    // Also reset camera zoom smoothly on start
-    camera.zoom = 1.0;
-    camera.x = player.x - viewW * 0.24;
-    camera.y = player.y - viewH * 0.50;
+    // Start with a wider perspective so upcoming obstacles are always clearly visible
+    camera.zoom = viewW < 640 ? 0.62 : 0.76;
+    camera.x = player.x - (viewW * 0.16) / camera.zoom;
+    camera.y = player.y - (viewH * 0.50) / camera.zoom;
 
     state = 'playing';
     titleScreen.classList.add('hidden');
@@ -2580,20 +2580,21 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
-    // Dynamic wide-angle perspective zoom-out on speed AND massive cliff drops!
+    // Dynamic wide-angle perspective zoom-out (wider default + zooms further on speed & cliff drops!)
     const baseAtP = getBaseSlopeY(player.x);
     const heightAbove = Math.max(0, baseAtP - player.y);
-    const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 420);
-    const airZoom = Math.min(0.56, heightAbove / 1150);
-    const targetZoom = Math.max(0.34, Math.min(1.0, 1.0 - speedRatioZoom * 0.24 - airZoom));
-    const zoomRate = targetZoom < camera.zoom ? 5.0 : 2.6; // Zoom out swiftly, zoom back in smoothly!
+    const defaultZoom = viewW < 640 ? 0.62 : 0.76;
+    const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 480);
+    const airZoom = Math.min(0.42, heightAbove / 1150);
+    const targetZoom = Math.max(0.32, Math.min(defaultZoom, defaultZoom - speedRatioZoom * 0.16 - airZoom));
+    const zoomRate = targetZoom < camera.zoom ? 5.0 : 2.6;
     camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * zoomRate);
 
-    // Frame BOTH player and lower landing slope clearly when falling off a giant cliff!
-    const lookAhead = 0.24 - (1 - camera.zoom) * 0.08;
+    // Keep player positioned on the left (16% across screen) so 84% shows upcoming slope!
+    const lookAhead = 0.16;
     const focusY = heightAbove > 200 ? player.y * 0.56 + baseAtP * 0.44 : player.y;
     const targetCamX = player.x - (viewW * lookAhead) / camera.zoom;
-    const targetCamY = focusY - (viewH * 0.50) / camera.zoom;
+    const targetCamY = focusY - (viewH * 0.48) / camera.zoom;
     camera.x += (targetCamX - camera.x) * Math.min(1, dt * 6.0);
     camera.y += (targetCamY - camera.y) * Math.min(1, dt * 5.0);
 
