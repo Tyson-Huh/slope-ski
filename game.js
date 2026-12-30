@@ -42,28 +42,30 @@
   const btnHome = document.getElementById('btn-home');
 
   // --- Game constants ---
-  const GRAVITY = 1360;
-  const JUMP_VEL = -510;
-  const RAMP_BOOST = -695;
-  const FLIP_SPEED = Math.PI * 2.55; // rad/s while holding
+  const GRAVITY = 960;           // 더 부드럽고 여유로운 체공감
+  const JUMP_VEL = -475;         // 부드러운 점프
+  const RAMP_BOOST = -640;       // 점프대 빅에어
+  const MAX_FLIP_SPEED = Math.PI * 1.65; // 천천히, 부드럽게 회전 (약 297°/s)
+  const FLIP_ACCEL = Math.PI * 6.5;      // 회전 가속도 (관성/부드러움)
+  const FLIP_DAMPING = 9.0;              // 손 뗐을 때 부드러운 감속
   const MAX_HP = 3;
 
-  // Easy: ~20분 완주 가능 (평균 ~430px/s 기준 약 520,000px)
-  // Normal: 몇 시간 이상 걸리는 사실상 무한 모드 (4,800,000px)
+  // Easy: ~10분 완주 (평균 ~265px/s 기준 약 160,000px)
+  // Normal: ~20분 완주 (평균 ~355px/s 기준 약 425,000px)
   const COURSE_LENGTH = {
-    easy: 520000,
-    normal: 4800000
+    easy: 160000,
+    normal: 425000
   };
   const BASE_SPEED = {
-    easy: 325,
-    normal: 405
+    easy: 215,
+    normal: 265
   };
   const DAY_CYCLE_SEC = 150; // 2.5분마다 낮 <-> 밤 순환
 
   // Landing angle thresholds (radian relative to slope)
-  const CLEAN_LAND_RAD = 0.62; // ~35도 이내: 제대로 착지 (점수 O, 감속 X)
-  const EDGE_LAND_RAD = 1.48;  // ~35도~85도: 보드 모서리 착지 (점수 X, 감속 O, 하트 X)
-  // > 1.48 rad: 거꾸로 착지 (하트 -1, 감속 O, 점수 X)
+  const CLEAN_LAND_RAD = 0.72; // ~41도 이내: 제대로 착지 (점수 O, 감속 X)
+  const EDGE_LAND_RAD = 1.55;  // ~41도~89도: 보드 모서리 착지 (점수 X, 감속 O, 하트 X)
+  // > 1.55 rad: 거꾸로 착지 (하트 -1, 감속 O, 점수 X)
 
   // --- Online Leaderboard Config (Supabase) ---
   const ONLINE_CONFIG = window.SLOPE_SKI_LEADERBOARD_CONFIG || {
@@ -384,17 +386,17 @@
   function initWorld(diff) {
     world = {
       diff,
-      slopeRate: diff === 'easy' ? 0.25 : 0.29,
+      slopeRate: diff === 'easy' ? 0.21 : 0.25,
       finishX: COURSE_LENGTH[diff],
-      nextFeatureX: 560,
-      nextBgX: -180,
+      nextFeatureX: 860,
+      nextBgX: -220,
       idCounter: 1,
       gaps: [],
       ramps: [],
       obstacles: [],
       bgProps: [] // tree, bgHouse, bear
     };
-    streamWorldAhead(2200);
+    streamWorldAhead(2400);
   }
 
   function streamWorldAhead(targetX) {
@@ -402,7 +404,7 @@
     const diff = world.diff;
 
     // Stream background scenery (trees, cabins, bears)
-    while (world.nextBgX < targetX + 300) {
+    while (world.nextBgX < targetX + 320) {
       const r = Math.random();
       let type = 'tree';
       if (r < 0.14) type = 'bgHouse';
@@ -412,50 +414,50 @@
         id: world.idCounter++,
         type,
         x: world.nextBgX,
-        scale: 0.78 + Math.random() * 0.52,
+        scale: 0.78 + Math.random() * 0.48,
         phase: Math.random() * Math.PI * 2
       });
-      world.nextBgX += 115 + Math.random() * 110;
+      world.nextBgX += 155 + Math.random() * 145;
     }
 
-    // Stream gameplay features (ramps, gaps, obstacles)
-    const endBuffer = world.finishX - 600;
+    // Stream gameplay features (generous, smooth spacing!)
+    const endBuffer = world.finishX - 750;
     while (world.nextFeatureX < Math.min(targetX, endBuffer)) {
       const cursor = world.nextFeatureX;
-      // Gently tighten spacing slightly as distance grows
-      const progressFactor = Math.min(1, cursor / 120000);
+      // Gently tighten spacing over distance without getting cramped
+      const progressFactor = Math.min(1, cursor / (diff === 'easy' ? 140000 : 320000));
       const roll = Math.random();
 
-      if (roll < 0.24) {
-        const rampW = diff === 'easy' ? 124 : 112;
-        const rampH = diff === 'easy' ? 46 : 54;
+      if (roll < 0.26) {
+        const rampW = diff === 'easy' ? 136 : 124;
+        const rampH = diff === 'easy' ? 42 : 48;
         world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, used: false });
 
-        if (Math.random() < (diff === 'easy' ? 0.56 : 0.78)) {
+        if (Math.random() < (diff === 'easy' ? 0.48 : 0.70)) {
           const gapW = diff === 'easy'
-            ? 145 + Math.random() * 50
-            : 185 + Math.random() * 80;
-          world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 10, w: gapW, cleared: false });
-          world.nextFeatureX = cursor + rampW + gapW + (diff === 'easy' ? 290 : 225) - progressFactor * 35;
+            ? 125 + Math.random() * 45
+            : 165 + Math.random() * 60;
+          world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 12, w: gapW, cleared: false });
+          world.nextFeatureX = cursor + rampW + gapW + (diff === 'easy' ? 540 + Math.random() * 200 : 420 + Math.random() * 170) - progressFactor * 80;
         } else {
-          world.nextFeatureX = cursor + rampW + (diff === 'easy' ? 295 : 235) - progressFactor * 30;
+          world.nextFeatureX = cursor + rampW + (diff === 'easy' ? 520 + Math.random() * 200 : 420 + Math.random() * 160) - progressFactor * 70;
         }
-      } else if (roll < 0.43) {
+      } else if (roll < 0.40) {
         const gapW = diff === 'easy'
-          ? 115 + Math.random() * 40
-          : 145 + Math.random() * 65;
+          ? 92 + Math.random() * 34
+          : 118 + Math.random() * 46;
         world.gaps.push({ id: world.idCounter++, x: cursor, w: gapW, cleared: false });
-        world.nextFeatureX = cursor + gapW + (diff === 'easy' ? 305 : 235) - progressFactor * 35;
+        world.nextFeatureX = cursor + gapW + (diff === 'easy' ? 560 + Math.random() * 210 : 440 + Math.random() * 170) - progressFactor * 80;
       } else {
         const types = diff === 'easy'
-          ? ['sandbag', 'snowman', 'snowman', 'house']
-          : ['sandbag', 'snowman', 'house', 'house'];
+          ? ['sandbag', 'sandbag', 'snowman', 'snowman', 'house']
+          : ['sandbag', 'snowman', 'snowman', 'house', 'house'];
         const type = types[Math.floor(Math.random() * types.length)];
         let w = 44;
         let h = 38;
-        if (type === 'sandbag') { w = 48; h = 28; }
-        if (type === 'snowman') { w = 36; h = 48; }
-        if (type === 'house') { w = 74; h = 58; }
+        if (type === 'sandbag') { w = 48; h = 26; }
+        if (type === 'snowman') { w = 36; h = 44; }
+        if (type === 'house') { w = 72; h = 54; }
 
         world.obstacles.push({
           id: world.idCounter++,
@@ -466,7 +468,7 @@
           hit: false,
           cleared: false
         });
-        world.nextFeatureX = cursor + w + (diff === 'easy' ? 255 + Math.random() * 145 : 195 + Math.random() * 120) - progressFactor * 40;
+        world.nextFeatureX = cursor + w + (diff === 'easy' ? 500 + Math.random() * 260 : 390 + Math.random() * 210) - progressFactor * 75;
       }
     }
 
@@ -513,9 +515,11 @@
     return rotations * 100 + (rotations - 1) * 50;
   }
 
-  // Speed multiplier grows over survival time (smooth & playable)
+  // Speed multiplier grows gently over survival time (smooth & playable)
   function getSpeedMultiplier(t) {
-    return 1 + Math.min(1.4, t / 400);
+    const maxExtra = difficulty === 'easy' ? 0.55 : 0.78;
+    const rampSec = difficulty === 'easy' ? 600 : 1000;
+    return 1 + Math.min(maxExtra, (t / rampSec) * maxExtra);
   }
 
   // Riding score per second:
@@ -559,6 +563,7 @@
       vy: 0,
       onGround: true,
       angle: Math.atan(world.slopeRate),
+      angVel: 0,
       airAccumAngle: 0,
       airFlipsCount: 0,
       airFlipDir: 0,
@@ -719,6 +724,7 @@
     const ramp = getRampAt(player.x);
     player.vy = ramp ? RAMP_BOOST : JUMP_VEL;
     player.onGround = false;
+    player.angVel = 0;
     player.airAccumAngle = 0;
     player.airFlipsCount = 0;
     player.airFlipDir = 0;
@@ -868,13 +874,15 @@
       } else {
         const ramp = getRampAt(player.x);
         player.y = groundY;
-        player.angle = ramp ? slopeAngle - Math.atan2(ramp.h, ramp.w) : slopeAngle;
-        if (Math.random() < 0.45) {
+        const targetAngle = ramp ? slopeAngle - Math.atan2(ramp.h, ramp.w) : slopeAngle;
+        player.angle += (targetAngle - player.angle) * Math.min(1, dt * 14);
+        player.angVel = 0;
+        if (Math.random() < 0.42) {
           particles.push({
             x: player.x - 16,
             y: player.y - 2,
-            vx: -45 - Math.random() * 65,
-            vy: -20 - Math.random() * 35,
+            vx: -40 - Math.random() * 55,
+            vy: -16 - Math.random() * 30,
             size: 3,
             color: '#e8f4ff',
             life: 0.28
@@ -883,7 +891,7 @@
         if (ramp && player.x >= ramp.x + ramp.w - 14 && !ramp.used) {
           ramp.used = true;
           player.onGround = false;
-          player.vy = RAMP_BOOST * 0.88;
+          player.vy = RAMP_BOOST * 0.9;
           sfxRamp();
         }
       }
@@ -896,12 +904,19 @@
       else if (input.right && !input.left) spin = 1;
 
       if (spin !== 0) {
-        const dAngle = spin * FLIP_SPEED * dt;
+        const targetAngVel = spin * MAX_FLIP_SPEED;
+        player.angVel += (targetAngVel - player.angVel) * Math.min(1, dt * 7.5);
+        player.airFlipDir = spin;
+      } else {
+        player.angVel *= Math.max(0, 1 - FLIP_DAMPING * dt);
+      }
+
+      if (Math.abs(player.angVel) > 0.01) {
+        const dAngle = player.angVel * dt;
         player.angle += dAngle;
         player.airAccumAngle += dAngle;
-        player.airFlipDir = spin;
 
-        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 1.92));
+        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 1.88));
         if (completedFlips > player.airFlipsCount) {
           player.airFlipsCount = completedFlips;
           sfxFlip(completedFlips);
@@ -1017,11 +1032,11 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
-    // Camera follow
-    const targetCamX = player.x - viewW * 0.25;
-    const targetCamY = player.y - viewH * 0.54;
-    camera.x += (targetCamX - camera.x) * Math.min(1, dt * 8);
-    camera.y += (targetCamY - camera.y) * Math.min(1, dt * 6);
+    // Smooth camera follow
+    const targetCamX = player.x - viewW * 0.24;
+    const targetCamY = player.y - viewH * 0.52;
+    camera.x += (targetCamX - camera.x) * Math.min(1, dt * 5.8);
+    camera.y += (targetCamY - camera.y) * Math.min(1, dt * 4.5);
 
     updateHUD();
 
@@ -1134,8 +1149,9 @@
   function drawTree(screenX, screenY, scale) {
     const w = Math.floor(30 * scale);
     const h = Math.floor(54 * scale);
+    // Sink trunk slightly into slope so zero gap shows on diagonal snow
     ctx.fillStyle = '#5c3a21';
-    ctx.fillRect(screenX - Math.floor(w * 0.18), screenY - Math.floor(h * 0.25), Math.floor(w * 0.36), Math.floor(h * 0.28));
+    ctx.fillRect(screenX - Math.floor(w * 0.18), screenY - Math.floor(h * 0.25), Math.floor(w * 0.36), Math.floor(h * 0.28) + 12);
     ctx.fillStyle = '#1f5e4b';
     ctx.fillRect(screenX - w * 0.6, screenY - h * 0.48, w * 1.2, h * 0.26);
     ctx.fillRect(screenX - w * 0.45, screenY - h * 0.72, w * 0.9, h * 0.28);
@@ -1145,77 +1161,86 @@
     ctx.fillRect(screenX - w * 0.45, screenY - h * 0.74, w * 0.9, h * 0.06);
   }
 
-  function drawBgHouse(x, y, scale, night) {
+  function drawBgHouse(x, y, scale, night, slopeAngle) {
     const w = Math.floor(62 * scale);
     const h = Math.floor(36 * scale);
+    ctx.save();
+    ctx.translate(x, y + 3);
+    ctx.rotate(slopeAngle);
+    const ox = -w * 0.5;
     // Chimney
     ctx.fillStyle = '#5c4b45';
-    ctx.fillRect(x + w * 0.7, y - h - 18 * scale, 10 * scale, 22 * scale);
+    ctx.fillRect(ox + w * 0.7, -h - 18 * scale, 10 * scale, 22 * scale);
     // Smoke puffs
     const smokeOff = (animTick * 24) % 28;
     ctx.fillStyle = 'rgba(235, 240, 250, 0.55)';
-    ctx.fillRect(x + w * 0.72 - smokeOff * 0.4, y - h - 24 * scale - smokeOff, 8 * scale, 8 * scale);
+    ctx.fillRect(ox + w * 0.72 - smokeOff * 0.4, -h - 24 * scale - smokeOff, 8 * scale, 8 * scale);
 
-    // Body
+    // Body (slightly extended down +6px into snow so it sits firmly flush)
     ctx.fillStyle = '#6e4526';
-    ctx.fillRect(x, y - h, w, h);
+    ctx.fillRect(ox, -h, w, h + 6);
     // Roof
     ctx.fillStyle = '#8e2d24';
     ctx.beginPath();
-    ctx.moveTo(x - 6, y - h);
-    ctx.lineTo(x + w * 0.5, y - h - 24 * scale);
-    ctx.lineTo(x + w + 6, y - h);
+    ctx.moveTo(ox - 6, -h);
+    ctx.lineTo(ox + w * 0.5, -h - 24 * scale);
+    ctx.lineTo(ox + w + 6, -h);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#eef6ff';
     ctx.beginPath();
-    ctx.moveTo(x - 6, y - h);
-    ctx.lineTo(x + w * 0.5, y - h - 24 * scale);
-    ctx.lineTo(x + w * 0.5, y - h - 16 * scale);
-    ctx.lineTo(x + 4, y - h);
+    ctx.moveTo(ox - 6, -h);
+    ctx.lineTo(ox + w * 0.5, -h - 24 * scale);
+    ctx.lineTo(ox + w * 0.5, -h - 16 * scale);
+    ctx.lineTo(ox + 4, -h);
     ctx.closePath();
     ctx.fill();
     // Warm lit window (brighter at night)
     ctx.fillStyle = night > 0.25 ? '#ffe46b' : '#a9d0f5';
-    ctx.fillRect(x + w * 0.18, y - h * 0.65, 12 * scale, 12 * scale);
-    ctx.fillRect(x + w * 0.62, y - h * 0.65, 12 * scale, 12 * scale);
+    ctx.fillRect(ox + w * 0.18, -h * 0.65, 12 * scale, 12 * scale);
+    ctx.fillRect(ox + w * 0.62, -h * 0.65, 12 * scale, 12 * scale);
+    ctx.restore();
   }
 
-  function drawBgBear(x, y, scale, phase) {
+  function drawBgBear(x, y, scale, phase, slopeAngle) {
     const s = Math.max(2, Math.round(4 * scale));
     const bob = Math.sin(animTick * 3 + phase) > 0 ? 0 : -s;
-    // Standing brown pixel bear in background
+    ctx.save();
+    ctx.translate(x, y + 3);
+    ctx.rotate(slopeAngle);
+    // Standing brown pixel bear firmly planted on slope
     ctx.fillStyle = '#4f2f1d';
-    // Body & legs
-    ctx.fillRect(x - s * 2, y - s * 7, s * 5, s * 5);
-    ctx.fillRect(x - s * 2, y - s * 2, s * 2, s * 2);
-    ctx.fillRect(x + s, y - s * 2, s * 2, s * 2);
+    ctx.fillRect(-s * 2, -s * 7, s * 5, s * 5);
+    ctx.fillRect(-s * 2, -s * 2, s * 2, s * 2 + 4);
+    ctx.fillRect(s, -s * 2, s * 2, s * 2 + 4);
     // Head & ears
-    ctx.fillRect(x - s * 1.5, y - s * 10, s * 4, s * 3);
-    ctx.fillRect(x - s * 2, y - s * 11, s, s);
-    ctx.fillRect(x + s * 2, y - s * 11, s, s);
+    ctx.fillRect(-s * 1.5, -s * 10, s * 4, s * 3);
+    ctx.fillRect(-s * 2, -s * 11, s, s);
+    ctx.fillRect(s * 2, -s * 11, s, s);
     // Waving paw
-    ctx.fillRect(x + s * 3, y - s * 7 + bob, s * 1.5, s * 3);
+    ctx.fillRect(s * 3, -s * 7 + bob, s * 1.5, s * 3);
     // Snout & eyes
     ctx.fillStyle = '#a87d5b';
-    ctx.fillRect(x - s * 0.5, y - s * 8.8, s * 2, s * 1.5);
+    ctx.fillRect(-s * 0.5, -s * 8.8, s * 2, s * 1.5);
     ctx.fillStyle = '#111';
-    ctx.fillRect(x - s, y - s * 9.5, Math.max(2, s * 0.5), Math.max(2, s * 0.5));
-    ctx.fillRect(x + s * 1.2, y - s * 9.5, Math.max(2, s * 0.5), Math.max(2, s * 0.5));
+    ctx.fillRect(-s, -s * 9.5, Math.max(2, s * 0.5), Math.max(2, s * 0.5));
+    ctx.fillRect(s * 1.2, -s * 9.5, Math.max(2, s * 0.5), Math.max(2, s * 0.5));
+    ctx.restore();
   }
 
   function drawTerrain(night) {
     const startX = Math.floor(camera.x - 100);
     const endX = Math.floor(camera.x + viewW + 140);
+    const slopeAngle = Math.atan(world.slopeRate);
 
-    // Background props behind slope (trees, cabins, bears)
+    // Background props anchored flush to the slope
     for (const bp of world.bgProps) {
       if (bp.x < startX - 100 || bp.x > endX + 100) continue;
       if (isInGap(bp.x)) continue;
-      const by = getBaseSlopeY(bp.x) - 10;
+      const by = getBaseSlopeY(bp.x);
       if (bp.type === 'tree') drawTree(bp.x, by, bp.scale);
-      else if (bp.type === 'bgHouse') drawBgHouse(bp.x - 24, by, bp.scale, night);
-      else if (bp.type === 'bear') drawBgBear(bp.x, by, bp.scale, bp.phase);
+      else if (bp.type === 'bgHouse') drawBgHouse(bp.x, by, bp.scale, night, slopeAngle);
+      else if (bp.type === 'bear') drawBgBear(bp.x, by, bp.scale, bp.phase, slopeAngle);
     }
 
     // Solid slope segments between gaps
@@ -1312,60 +1337,68 @@
   }
 
   function drawObstacle(obs, night) {
-    const baseY = getBaseSlopeY(obs.x + obs.w * 0.5);
-    const x = obs.x;
-    const y = baseY;
+    const cx = obs.x + obs.w * 0.5;
+    const baseY = getBaseSlopeY(cx);
+    const slopeAngle = Math.atan(world.slopeRate);
+
+    ctx.save();
+    // Anchor bottom center directly onto the slope and rotate to hug the terrain!
+    ctx.translate(cx, baseY + 3);
+    ctx.rotate(slopeAngle);
+    const ox = -obs.w * 0.5;
 
     if (obs.type === 'sandbag') {
       ctx.fillStyle = '#c2a370';
-      ctx.fillRect(x, y - 14, 26, 14);
-      ctx.fillRect(x + 22, y - 14, 26, 14);
-      ctx.fillRect(x + 11, y - 26, 26, 14);
+      ctx.fillRect(ox, -14, 26, 17);
+      ctx.fillRect(ox + 22, -14, 26, 17);
+      ctx.fillRect(ox + 11, -26, 26, 14);
       ctx.strokeStyle = '#6e5633';
       ctx.lineWidth = 2;
-      ctx.strokeRect(x, y - 14, 26, 14);
-      ctx.strokeRect(x + 22, y - 14, 26, 14);
-      ctx.strokeRect(x + 11, y - 26, 26, 14);
+      ctx.strokeRect(ox, -14, 26, 14);
+      ctx.strokeRect(ox + 22, -14, 26, 14);
+      ctx.strokeRect(ox + 11, -26, 26, 14);
     } else if (obs.type === 'snowman') {
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x + 4, y - 22, 28, 22);
-      ctx.fillRect(x + 8, y - 40, 20, 18);
+      ctx.fillRect(ox + 4, -22, 28, 25);
+      ctx.fillRect(ox + 8, -40, 20, 18);
       ctx.fillStyle = '#ff595e';
-      ctx.fillRect(x + 6, y - 24, 24, 5);
+      ctx.fillRect(ox + 6, -24, 24, 5);
       ctx.fillStyle = '#111111';
-      ctx.fillRect(x + 13, y - 34, 3, 3);
-      ctx.fillRect(x + 20, y - 34, 3, 3);
+      ctx.fillRect(ox + 13, -34, 3, 3);
+      ctx.fillRect(ox + 20, -34, 3, 3);
       ctx.fillStyle = '#ff8c42';
-      ctx.fillRect(x + 16, y - 30, 8, 4);
+      ctx.fillRect(ox + 16, -30, 8, 4);
       ctx.fillStyle = '#1e2a4a';
-      ctx.fillRect(x + 6, y - 44, 24, 4);
-      ctx.fillRect(x + 10, y - 54, 16, 10);
+      ctx.fillRect(ox + 6, -44, 24, 4);
+      ctx.fillRect(ox + 10, -54, 16, 10);
     } else {
       ctx.fillStyle = '#8b522a';
-      ctx.fillRect(x, y - 36, obs.w, 36);
+      ctx.fillRect(ox, -36, obs.w, 42);
       ctx.fillStyle = '#4a2912';
-      ctx.fillRect(x + 12, y - 22, 16, 22);
+      ctx.fillRect(ox + 12, -22, 16, 24);
       ctx.fillStyle = night > 0.2 ? '#ffe46b' : '#ffd93d';
-      ctx.fillRect(x + 40, y - 26, 18, 16);
+      ctx.fillRect(ox + 40, -26, 18, 16);
       ctx.strokeStyle = '#4a2912';
       ctx.lineWidth = 2;
-      ctx.strokeRect(x + 40, y - 26, 18, 16);
+      ctx.strokeRect(ox + 40, -26, 18, 16);
       ctx.fillStyle = '#b83227';
       ctx.beginPath();
-      ctx.moveTo(x - 6, y - 36);
-      ctx.lineTo(x + obs.w * 0.5, y - 64);
-      ctx.lineTo(x + obs.w + 6, y - 36);
+      ctx.moveTo(ox - 6, -36);
+      ctx.lineTo(0, -64);
+      ctx.lineTo(obs.w * 0.5 + 6, -36);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#f4f9ff';
       ctx.beginPath();
-      ctx.moveTo(x - 6, y - 36);
-      ctx.lineTo(x + obs.w * 0.5, y - 64);
-      ctx.lineTo(x + obs.w * 0.5, y - 54);
-      ctx.lineTo(x + 6, y - 36);
+      ctx.moveTo(ox - 6, -36);
+      ctx.lineTo(0, -64);
+      ctx.lineTo(0, -54);
+      ctx.lineTo(ox + 6, -36);
       ctx.closePath();
       ctx.fill();
     }
+
+    ctx.restore();
   }
 
   function drawSnowboarder() {
