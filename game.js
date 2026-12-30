@@ -1340,11 +1340,11 @@
     const endBuffer = world.finishX - 750;
     while (world.nextFeatureX < Math.min(targetX, endBuffer)) {
       const cursor = world.nextFeatureX;
-      // Estimate speed at this point in the run so faster runs ALWAYS get wider safe gaps!
+      // True downhill flight time is MUCH longer than flat ground (ground falls away beneath you!).
+      // Guarantee enough horizontal distance for a FULL downhill jump + comfortable recovery runway!
       const estMult = 1 + Math.min(diff === 'easy' ? 0.55 : 0.78, cursor / (COURSE_LENGTH[diff] * 0.92));
       const estVx = Math.max(BASE_SPEED[diff] * estMult, player ? player.vx : BASE_SPEED[diff]);
-      // Minimum safe landing runway after touching down before next obstacle/gap
-      const safeRunway = Math.max(460, estVx * (diff === 'easy' ? 1.55 : 1.30));
+      const safeRunway = Math.max(760, estVx * (diff === 'easy' ? 2.25 : 1.95));
       const roll = Math.random();
 
       if (roll < 0.30) {
@@ -1403,10 +1403,10 @@
           const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
           const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
           world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 12, w: gapW, type: gType, cleared: false });
-          // Guarantee generous clear snow AFTER the ballistic landing spot!
-          world.nextFeatureX = launchX + Math.max(landingDist, gapW + 40) + safeRunway * 0.72 + Math.random() * 160;
+          // Guarantee generous clear snow AFTER the ballistic downhill landing spot!
+          world.nextFeatureX = launchX + Math.max(landingDist * 1.25, gapW + 80) + safeRunway * 0.85 + Math.random() * 180;
         } else {
-          world.nextFeatureX = launchX + landingDist + safeRunway * 0.68 + Math.random() * 160;
+          world.nextFeatureX = launchX + landingDist * 1.25 + safeRunway * 0.80 + Math.random() * 180;
         }
       } else if (roll < 0.42) {
         const isBigCliff = Math.random() < 0.36;
@@ -1483,9 +1483,9 @@
             got: false
           });
         }
-        // Speed-scaled spacing so faster speeds NEVER dump you onto the next obstacle!
-        const extraAir = type === 'house' ? estVx * 0.45 : 0;
-        world.nextFeatureX = cursor + w + extraAir + safeRunway + Math.random() * 200;
+        // Generous downhill-safe spacing so jumping over one obstacle NEVER lands on the next!
+        const extraAir = type === 'house' ? estVx * 0.65 : 0;
+        world.nextFeatureX = cursor + w + extraAir + safeRunway + Math.random() * 240;
       }
     }
 
@@ -2269,10 +2269,44 @@
         ghostData.angle = (f0[3] + (f1[3] - f0[3]) * t) / 100;
         ghostData.hit = f0[4] === 1;
       } else {
+        // Legacy record without recorded replay: smart reactive hopping over obstacles/gaps/ramps!
         const ghostSpeed = BASE_SPEED[difficulty] * (1 + Math.min(0.65, elapsedTime / 520)) * 1.04;
         ghostData.x = 180 + elapsedTime * ghostSpeed;
-        ghostData.dy = 0;
-        ghostData.angle = getSlopeAngle(ghostData.x);
+        let gDy = 0;
+        let gAngle = getSlopeAngle(ghostData.x);
+        for (const o of world.obstacles) {
+          const mid = o.x + o.w * 0.5;
+          const span = Math.max(150, o.w * 2.2);
+          const dist = Math.abs(ghostData.x - mid);
+          if (dist < span) {
+            const u = 1 - dist / span;
+            const hop = Math.sin(u * Math.PI * 0.5) * (o.h + 52);
+            if (hop > gDy) gDy = hop;
+          }
+        }
+        for (const gp of world.gaps) {
+          const mid = gp.x + gp.w * 0.5;
+          const span = gp.w * 0.85 + 90;
+          const dist = Math.abs(ghostData.x - mid);
+          if (dist < span) {
+            const u = 1 - dist / span;
+            const hop = Math.sin(u * Math.PI * 0.5) * 110;
+            if (hop > gDy) gDy = hop;
+          }
+        }
+        for (const r of world.ramps) {
+          const launchX = r.x + r.w;
+          if (ghostData.x >= launchX && ghostData.x <= launchX + 380) {
+            const t = (ghostData.x - launchX) / 380;
+            const hop = Math.sin(t * Math.PI) * (r.h + 135);
+            if (hop > gDy) {
+              gDy = hop;
+              gAngle = getSlopeAngle(ghostData.x) - t * Math.PI * 2; // smooth flip!
+            }
+          }
+        }
+        ghostData.dy = gDy;
+        ghostData.angle = gAngle;
         ghostData.hit = false;
       }
     }
@@ -2439,11 +2473,11 @@
       const py = player.y;
 
       if (!obs.hit && !obs.cleared) {
-        const horizOverlap = px > obs.x - 10 && px < obs.x + obs.w + 10;
+        // Forgiving inset hitbox so grazing pixel edges never feels unfair
+        const horizOverlap = px > obs.x + 4 && px < obs.x + obs.w - 4;
         if (obs.type === 'house' && horizOverlap) {
           const roofTopY = obsBaseY - obs.h;
           if (py >= roofTopY - 12 && py <= roofTopY + 18 && player.vy >= -40) {
-            // Landed on top of the cabin roof — slide & launch off like a ramp!
             obs.cleared = true;
             player.vy = -590;
             player.vx *= 1.07;
@@ -2456,7 +2490,7 @@
             continue;
           }
         }
-        if (horizOverlap && py > obsBaseY - obs.h + 10) {
+        if (horizOverlap && py > obsBaseY - obs.h + 16) {
           obs.hit = true;
           const names = {
             house: '집 충돌!',
