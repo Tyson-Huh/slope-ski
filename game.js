@@ -58,10 +58,10 @@
 
   // --- Game constants ---
   const GRAVITY = 960;           // 더 부드럽고 여유로운 체공감
-  const JUMP_VEL = -475;         // 부드러운 점프
+  const JUMP_VEL = -505;         // 일반 점프에서도 1바퀴 플립이 깔끔하게 나오는 높이
   const RAMP_BOOST = -640;       // 점프대 빅에어
-  const MAX_FLIP_SPEED = Math.PI * 1.65; // 천천히, 부드럽게 회전 (약 297°/s)
-  const FLIP_ACCEL = Math.PI * 6.5;      // 회전 가속도 (관성/부드러움)
+  const MAX_FLIP_SPEED = Math.PI * 2.15; // 부드럽지만 확실하게 1바퀴 회전 (~387°/s)
+  const FLIP_ACCEL = Math.PI * 8.5;      // 회전 가속도 (관성/부드러움)
   const FLIP_DAMPING = 9.0;              // 손 뗐을 때 부드러운 감속
   const MAX_HP = 3;
 
@@ -78,8 +78,8 @@
   const DAY_CYCLE_SEC = 150; // 2.5분마다 낮 <-> 밤 순환
 
   // Landing angle thresholds (radian relative to slope)
-  const CLEAN_LAND_RAD = 0.72; // ~41도 이내: 제대로 착지 (점수 O, 감속 X)
-  const EDGE_LAND_RAD = 1.55;  // ~41도~89도: 보드 모서리 착지 (점수 X, 감속 O, 하트 X)
+  const CLEAN_LAND_RAD = 0.78; // ~45도 이내: 제대로 착지 (점수 O, 감속 X)
+  const EDGE_LAND_RAD = 1.60;  // ~45도~92도: 보드 모서리 착지 (점수 X, 감속 O, 하트 X)
   // > 1.55 rad: 거꾸로 착지 (하트 -1, 감속 O, 점수 X)
 
   // --- Original 8-bit Archetype Skins (equal price: 800C, basic free!) ---
@@ -124,7 +124,7 @@
     },
     {
       id: 'ice_queen',
-      name: '빙결의 여왕',
+      name: '겨울여왕',
       desc: '얼음 망토',
       price: SKIN_PRICE,
       board: '#8be9fd', tip: '#ffffff', jacket: '#4dc9f6', stripe: '#e0fbff',
@@ -133,7 +133,7 @@
     },
     {
       id: 'web_hero',
-      name: '거미 히어로',
+      name: '거미타이즈',
       desc: '레드/블루 수트',
       price: SKIN_PRICE,
       board: '#ff2e43', tip: '#1e50b8', jacket: '#e62235', stripe: '#1e50b8',
@@ -151,7 +151,7 @@
     },
     {
       id: 'thunder_god',
-      name: '천둥의 신',
+      name: '망치왕',
       desc: '붉은 망토 · 번개',
       price: SKIN_PRICE,
       board: '#b0b8c8', tip: '#ffd93d', jacket: '#2c3e55', stripe: '#ffd93d',
@@ -309,71 +309,108 @@
   updateCoinUI();
 
   function drawSkinCharacter(targetCtx, sk, flutter = 0) {
-    // Snowboard (curved nose & tail + bindings)
-    targetCtx.fillStyle = sk.board;
-    targetCtx.fillRect(-22, -6, 44, 6);
-    targetCtx.fillStyle = sk.tip;
-    targetCtx.fillRect(18, -10, 6, 6);
-    targetCtx.fillRect(-24, -10, 5, 5);
-    targetCtx.fillStyle = '#222';
-    targetCtx.fillRect(-10, -8, 6, 3);
-    targetCtx.fillRect(4, -8, 6, 3);
+    // High-detail outlined pixel-art snowboarder (easy to see even zoomed out!)
+    const ol = '#0f172a';
+    targetCtx.lineWidth = 2.2;
+    targetCtx.strokeStyle = ol;
 
-    // Wide snowboard stance legs
-    targetCtx.fillStyle = sk.pants;
-    targetCtx.fillRect(-9, -20, 6, 12);
-    targetCtx.fillRect(4, -20, 6, 12);
+    // 1. Dynamic flowing cape / scarf (behind body)
+    targetCtx.fillStyle = sk.cape;
+    targetCtx.fillRect(-30, -37 + flutter * 0.4, 20, 7);
+    targetCtx.fillRect(-38, -35 + flutter, 10, 6);
+    targetCtx.strokeRect(-30, -37 + flutter * 0.4, 20, 7);
 
-    // Jacket / Suit
+    // 2. Back arm & glove (balancing pose)
     targetCtx.fillStyle = sk.jacket;
-    targetCtx.fillRect(-10, -36, 20, 17);
+    targetCtx.fillRect(-19, -35, 10, 6);
+    targetCtx.strokeRect(-19, -35, 10, 6);
+    targetCtx.fillStyle = sk.pants;
+    targetCtx.fillRect(-23, -36, 5, 7);
+
+    // 3. Snowboard (thick outlined deck, curved nose & tail, center stripe)
+    targetCtx.fillStyle = sk.board;
+    targetCtx.fillRect(-26, -7, 52, 7);
+    targetCtx.fillStyle = sk.tip;
+    targetCtx.fillRect(20, -11, 8, 7);
+    targetCtx.fillRect(-28, -11, 7, 6);
+    targetCtx.strokeRect(-26, -7, 52, 7);
+    // Bindings & snow boots
+    targetCtx.fillStyle = '#111827';
+    targetCtx.fillRect(-12, -12, 8, 6);
+    targetCtx.fillRect(5, -12, 8, 6);
+
+    // 4. Athletic bent snowboarding legs + knees
+    targetCtx.fillStyle = sk.pants;
+    targetCtx.fillRect(-11, -24, 8, 13);
+    targetCtx.strokeRect(-11, -24, 8, 13);
+    targetCtx.fillRect(4, -24, 8, 13);
+    targetCtx.strokeRect(4, -24, 8, 13);
+
+    // 5. Torso / Jacket with crisp outline & stripe
+    targetCtx.fillStyle = sk.jacket;
+    targetCtx.fillRect(-12, -41, 24, 19);
+    targetCtx.strokeRect(-12, -41, 24, 19);
     targetCtx.fillStyle = sk.stripe;
-    targetCtx.fillRect(-10, -28, 20, 3);
+    targetCtx.fillRect(-11, -31, 22, 4);
 
     // Extra job-skin pixel details
     if (sk.extra === 'worker') {
-      // High-vis vest reflective X / cross bands
       targetCtx.fillStyle = '#e2e8f0';
-      targetCtx.fillRect(-10, -23, 20, 3);
-      targetCtx.fillRect(-7, -36, 3, 17);
-      targetCtx.fillRect(4, -36, 3, 17);
+      targetCtx.fillRect(-11, -26, 22, 3);
+      targetCtx.fillRect(-8, -40, 4, 17);
+      targetCtx.fillRect(4, -40, 4, 17);
     } else if (sk.extra === 'office') {
-      // White shirt V + crisp red tie
       targetCtx.fillStyle = '#f8fafc';
-      targetCtx.fillRect(-3, -36, 6, 12);
+      targetCtx.fillRect(-4, -40, 8, 13);
       targetCtx.fillStyle = '#dc2626';
-      targetCtx.fillRect(-1, -35, 3, 11);
+      targetCtx.fillRect(-1, -39, 3, 12);
     } else if (sk.extra === 'barista') {
-      // Suspenders + apron + coffee cup in hand!
       targetCtx.fillStyle = '#5c3416';
-      targetCtx.fillRect(-7, -36, 3, 17);
-      targetCtx.fillRect(4, -36, 3, 17);
-      targetCtx.fillRect(-8, -26, 16, 10);
-      // Little steaming coffee cup held forward
+      targetCtx.fillRect(-8, -40, 4, 17);
+      targetCtx.fillRect(4, -40, 4, 17);
+      targetCtx.fillRect(-9, -29, 18, 11);
+      // Little steaming coffee cup in front hand!
       targetCtx.fillStyle = '#fef3c7';
-      targetCtx.fillRect(10, -32, 7, 8);
+      targetCtx.fillRect(15, -36, 8, 9);
+      targetCtx.strokeRect(15, -36, 8, 9);
       targetCtx.fillStyle = '#78350f';
-      targetCtx.fillRect(11, -31, 5, 3);
-      targetCtx.fillStyle = 'rgba(255,255,255,0.8)';
-      targetCtx.fillRect(12, -37, 2, 4);
+      targetCtx.fillRect(16, -35, 6, 3);
+      targetCtx.fillStyle = 'rgba(255,255,255,0.85)';
+      targetCtx.fillRect(18, -42, 2, 4);
     }
 
-    // Dynamic cape / scarf flutter
-    targetCtx.fillStyle = sk.cape;
-    targetCtx.fillRect(-24, -36 + flutter * 0.5, 16, 6);
-    targetCtx.fillRect(-30, -34 + flutter, 8, 5);
+    // 6. Front arm & glove
+    targetCtx.fillStyle = sk.jacket;
+    targetCtx.fillRect(9, -37, 10, 6);
+    targetCtx.strokeRect(9, -37, 10, 6);
+    targetCtx.fillStyle = sk.pants;
+    targetCtx.fillRect(17, -38, 5, 7);
 
-    // Head, Goggles & Helmet
+    // 7. Detailed Head, Face, Reflective Goggles & Helmet
     targetCtx.fillStyle = sk.skin;
-    targetCtx.fillRect(-7, -48, 14, 12);
+    targetCtx.fillRect(-9, -56, 18, 15);
+    targetCtx.strokeRect(-9, -56, 18, 15);
+    // Reflective goggles with tiny white shine
     targetCtx.fillStyle = sk.goggle;
-    targetCtx.fillRect(-1, -45, 10, 5);
+    targetCtx.fillRect(-1, -52, 12, 6);
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.fillRect(1, -51, 3, 2);
+    // Helmet
     targetCtx.fillStyle = sk.helmet;
-    targetCtx.fillRect(-9, -53, 18, 6);
+    targetCtx.fillRect(-11, -61, 22, 7);
+    targetCtx.strokeRect(-11, -61, 22, 7);
     if (sk.extra === 'worker') {
-      // Hardhat brim
       targetCtx.fillStyle = '#eab308';
-      targetCtx.fillRect(-11, -48, 22, 3);
+      targetCtx.fillRect(-13, -55, 26, 3);
+    } else if (sk.id === 'thunder_god') {
+      // Little winged helmet highlight
+      targetCtx.fillStyle = '#f8fafc';
+      targetCtx.fillRect(-14, -64, 5, 5);
+    } else if (sk.id === 'ice_queen') {
+      // Little ice crown sparkle
+      targetCtx.fillStyle = '#e0fbff';
+      targetCtx.fillRect(-5, -65, 3, 4);
+      targetCtx.fillRect(2, -65, 3, 4);
     }
   }
 
@@ -403,8 +440,8 @@
         const pctx = pv.getContext('2d');
         pctx.imageSmoothingEnabled = false;
         pctx.save();
-        pctx.translate(42, 56);
-        pctx.scale(0.92, 0.92);
+        pctx.translate(42, 60);
+        pctx.scale(0.84, 0.84);
         drawSkinCharacter(pctx, sk, 0);
         pctx.restore();
       }
@@ -1519,7 +1556,7 @@
 
       if (spin !== 0) {
         const targetAngVel = spin * MAX_FLIP_SPEED;
-        player.angVel += (targetAngVel - player.angVel) * Math.min(1, dt * 7.5);
+        player.angVel += (targetAngVel - player.angVel) * Math.min(1, dt * 12.0);
         player.airFlipDir = spin;
       } else {
         player.angVel *= Math.max(0, 1 - FLIP_DAMPING * dt);
@@ -1530,7 +1567,7 @@
         player.angle += dAngle;
         player.airAccumAngle += dAngle;
 
-        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 1.88));
+        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 1.62));
         if (completedFlips > player.airFlipsCount) {
           player.airFlipsCount = completedFlips;
           sfxFlip(completedFlips);
@@ -2316,6 +2353,7 @@
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
+    ctx.scale(1.16, 1.16);
     const flutter = Math.sin(animTick * 18) * 3;
     drawSkinCharacter(ctx, sk, flutter);
     ctx.restore();
