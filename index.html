@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json?v=1" />
   <title>슬로프 스키</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.39.0/dist/galmuri.css" />
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="style.css?v=27" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -124,6 +124,23 @@
           <button id="btn-sound" class="sound-toggle" type="button">🔊 사운드 ON</button>
         </div>
         <div class="key-guide">PC: ←/A (백플립) · Space/↑ (점프) · →/D (프런트플립)</div>
+      </div>
+      <div class="title-fabs">
+        <button id="btn-admin-logs" class="pixel-btn title-admin-fab hidden" type="button">📊 이력</button>
+        <button id="btn-title-lb" class="pixel-btn title-lb-fab" type="button">🏆 랭킹/소통</button>
+      </div>
+    </div>
+
+    <!-- 관리자 플레이 이력 모달 (슈퍼계정 전용) -->
+    <div id="admin-logs-screen" class="overlay hidden">
+      <div class="pixel-panel admin-logs-panel">
+        <div class="shop-header">
+          <h2 class="shop-title">📊 플레이 이력</h2>
+          <button id="btn-admin-logs-refresh" class="auth-logout-btn" type="button">새로고침</button>
+        </div>
+        <p class="shop-note">관리자 계정 전용 · 최근 50건 플레이 기록 (비로그인 유저는 이메일 미표시)</p>
+        <ul id="admin-logs-list" class="admin-logs-list"></ul>
+        <button id="btn-close-admin-logs" class="pixel-btn btn-secondary" type="button">닫기</button>
       </div>
     </div>
 
@@ -254,6 +271,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=26"></script>
+  <script src="game.js?v=27"></script>
 </body>
 </html>
