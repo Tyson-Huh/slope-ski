@@ -4,22 +4,10 @@
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
-  // --- Prevent accidental double-tap / pinch zoom on iOS Safari ---
+  // --- Prevent accidental pinch zoom on iOS Safari (WITHOUT blocking button taps!) ---
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((evt) => {
     document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
   });
-  document.addEventListener('dblclick', (e) => {
-    if (e.target && e.target.tagName !== 'INPUT') e.preventDefault();
-  }, { passive: false });
-  let lastTouchEndAt = 0;
-  document.addEventListener('touchend', (e) => {
-    if (e.target && e.target.tagName === 'INPUT') return;
-    const now = Date.now();
-    if (now - lastTouchEndAt <= 300) {
-      e.preventDefault();
-    }
-    lastTouchEndAt = now;
-  }, { passive: false });
 
   // UI elements
   const hud = document.getElementById('hud');
