@@ -9,10 +9,12 @@
   const progFill = document.getElementById('prog-fill');
   const progMarker = document.getElementById('prog-marker');
   const hudScore = document.getElementById('hud-score');
+  const hudCombo = document.getElementById('hud-combo');
   const hudDiff = document.getElementById('hud-diff');
   const hudTod = document.getElementById('hud-time-of-day');
   const hudSpeed = document.getElementById('hud-speed');
   const hudHp = document.getElementById('hud-hp');
+  const hudSoundBtn = document.getElementById('hud-sound-btn');
   const airStatus = document.getElementById('air-status');
   const airFlipText = document.getElementById('air-flip-text');
   const hintLeft = document.getElementById('hint-left');
@@ -23,11 +25,18 @@
   const btnEasy = document.getElementById('btn-easy');
   const btnNormal = document.getElementById('btn-normal');
   const btnSound = document.getElementById('btn-sound');
+  const btnShop = document.getElementById('btn-shop');
+  const titleCoins = document.getElementById('title-coins');
+  const shopScreen = document.getElementById('shop-screen');
+  const shopCoins = document.getElementById('shop-coins');
+  const skinGrid = document.getElementById('skin-grid');
+  const btnCloseShop = document.getElementById('btn-close-shop');
 
   const gameoverScreen = document.getElementById('gameover-screen');
   const resultBadge = document.getElementById('result-badge');
   const resultTitle = document.getElementById('result-title');
   const resultMeta = document.getElementById('result-meta');
+  const coinRewardEl = document.getElementById('coin-reward');
   const finalScoreEl = document.getElementById('final-score');
   const finalRideEl = document.getElementById('final-ride');
   const finalFlipEl = document.getElementById('final-flip');
@@ -68,7 +77,164 @@
   const EDGE_LAND_RAD = 1.55;  // ~41도~89도: 보드 모서리 착지 (점수 X, 감속 O, 하트 X)
   // > 1.55 rad: 거꾸로 착지 (하트 -1, 감속 O, 점수 X)
 
-  // --- Online Leaderboard Config (Supabase) ---
+  // --- Original 8-bit Archetype Skins (unlocked with coins = 10% of score) ---
+  const PROFILE_KEY = 'slope_ski_profile_v1';
+  const SKINS = [
+    {
+      id: 'basic',
+      name: '기본 보더',
+      icon: '🏂',
+      desc: '클래식 스노보더',
+      price: 0,
+      board: '#ffd93d',
+      tip: '#ff595e',
+      jacket: '#5ce1e6',
+      stripe: '#ffffff',
+      cape: '#ff595e',
+      helmet: '#1e2a4a',
+      goggle: '#ff8c42',
+      pants: '#1e2a4a',
+      skin: '#ffd7b5',
+      trail: '#e8f4ff'
+    },
+    {
+      id: 'ice_queen',
+      name: '빙결의 여왕',
+      icon: '❄️',
+      desc: '얼음 망토 · 눈꽃 트레일',
+      price: 600,
+      board: '#8be9fd',
+      tip: '#ffffff',
+      jacket: '#4dc9f6',
+      stripe: '#e0fbff',
+      cape: '#c8f4ff',
+      helmet: '#ffe066',
+      goggle: '#ffffff',
+      pants: '#3b82b6',
+      skin: '#ffe6d5',
+      trail: '#b8f2ff'
+    },
+    {
+      id: 'web_hero',
+      name: '거미 히어로',
+      icon: '🕷️',
+      desc: '레드/블루 수트 · 웹 보드',
+      price: 900,
+      board: '#ff2e43',
+      tip: '#1e50b8',
+      jacket: '#e62235',
+      stripe: '#1e50b8',
+      cape: '#e62235',
+      helmet: '#e62235',
+      goggle: '#ffffff',
+      pants: '#1e50b8',
+      skin: '#e62235',
+      trail: '#ffffff'
+    },
+    {
+      id: 'green_giant',
+      name: '초록 거인',
+      icon: '💪',
+      desc: '파워 그린 · 퍼플 보드',
+      price: 1100,
+      board: '#8b3dff',
+      tip: '#6bcb77',
+      jacket: '#49b84d',
+      stripe: '#2e7d32',
+      cape: '#8b3dff',
+      helmet: '#1c1f24',
+      goggle: '#2e7d32',
+      pants: '#6b3fa0',
+      skin: '#57cc59',
+      trail: '#7dff84'
+    },
+    {
+      id: 'thunder_god',
+      name: '천둥의 신',
+      icon: '⚡',
+      desc: '붉은 망토 · 번개 트레일',
+      price: 1400,
+      board: '#b0b8c8',
+      tip: '#ffd93d',
+      jacket: '#2c3e55',
+      stripe: '#ffd93d',
+      cape: '#d92626',
+      helmet: '#c8d1dc',
+      goggle: '#5ce1e6',
+      pants: '#1b2230',
+      skin: '#ffd7b5',
+      trail: '#ffe45e'
+    }
+  ];
+
+  function loadProfile() {
+    try {
+      const raw = localStorage.getItem(PROFILE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p.coins === 'number' && Array.isArray(p.unlocked)) return p;
+      }
+    } catch (_) {}
+    return { coins: 0, unlocked: ['basic'], selected: 'basic' };
+  }
+
+  function saveProfile(p) {
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+    } catch (_) {}
+  }
+
+  let profile = loadProfile();
+  function getActiveSkin() {
+    return SKINS.find((s) => s.id === profile.selected) || SKINS[0];
+  }
+
+  function updateCoinUI() {
+    if (titleCoins) titleCoins.textContent = String(profile.coins);
+    if (shopCoins) shopCoins.textContent = String(profile.coins);
+  }
+  updateCoinUI();
+
+  function renderShop() {
+    updateCoinUI();
+    skinGrid.innerHTML = '';
+    for (const sk of SKINS) {
+      const owned = profile.unlocked.includes(sk.id);
+      const equipped = profile.selected === sk.id;
+      const card = document.createElement('div');
+      card.className = 'skin-card' + (equipped ? ' equipped' : '');
+
+      const btnLabel = equipped ? '장착 중' : owned ? '장착하기' : `${sk.price}C 구매`;
+      const btnCls = equipped ? 'skin-btn equipped' : owned ? 'skin-btn' : 'skin-btn buy';
+      const disabledAttr = !owned && profile.coins < sk.price ? 'disabled' : '';
+
+      card.innerHTML = `
+        <div class="skin-swatch" style="background:${sk.jacket}; border-bottom:6px solid ${sk.board};">${sk.icon}</div>
+        <div class="skin-name">${sk.name}</div>
+        <div class="skin-desc">${sk.desc}</div>
+        <button class="${btnCls}" type="button" ${disabledAttr}>${btnLabel}</button>
+      `;
+      const btn = card.querySelector('button');
+      btn.addEventListener('click', () => {
+        if (owned) {
+          profile.selected = sk.id;
+          saveProfile(profile);
+          sfxBonus();
+          renderShop();
+        } else if (profile.coins >= sk.price) {
+          profile.coins -= sk.price;
+          profile.unlocked.push(sk.id);
+          profile.selected = sk.id;
+          saveProfile(profile);
+          sfxClear();
+          renderShop();
+        }
+      });
+      skinGrid.appendChild(card);
+    }
+  }
+
+  // --- Optional Online Leaderboard Config (Supabase) ---
   const ONLINE_CONFIG = window.SLOPE_SKI_LEADERBOARD_CONFIG || {
     endpoint: 'https://yyrgitsttxfyvspmyxuq.supabase.co/rest/v1/scores',
     apiKey: 'sb_publishable_Nb6LGPF3jpfnhZgiklZJlw_35KeaEPj'
@@ -115,6 +281,9 @@
   let maxSpeedKmh = 0;
   let titleAnimTime = 0;
   let submittedEntryId = null;
+  let feverTrail = [];
+  let bgmTimer = null;
+  let bgmStep = 0;
   let lastTime = 0;
   let animTick = 0;
 
@@ -164,11 +333,71 @@
   }
   function sfxHit() { playTone(180, 55, 0.22, 'sawtooth', 0.11); }
   function sfxFall() { playTone(340, 75, 0.45, 'sawtooth', 0.1); }
+  function sfxCoin() { playTone(880, 1320, 0.09, 'square', 0.05); }
+  function sfxIce() { playTone(520, 980, 0.16, 'sine', 0.06); }
   function sfxClear() {
     const notes = [523, 659, 784, 1046];
     notes.forEach((f, i) => {
       setTimeout(() => playTone(f, f, 0.14, 'square', 0.08), i * 95);
     });
+  }
+
+  // --- 8-bit Retro Chiptune BGM (Web Audio loop) ---
+  const BGM_MELODY = [
+    523, 659, 784, 659, 587, 698, 880, 698,
+    523, 659, 784, 1046, 880, 784, 659, 587,
+    440, 523, 659, 523, 494, 587, 784, 587,
+    523, 659, 784, 659, 587, 523, 0, 0
+  ];
+  const BGM_BASS = [
+    131, 0, 131, 0, 147, 0, 147, 0,
+    131, 0, 165, 0, 175, 0, 147, 0,
+    110, 0, 110, 0, 123, 0, 123, 0,
+    131, 0, 131, 0, 98, 0, 131, 0
+  ];
+
+  function startBGM() {
+    if (bgmTimer || !soundOn) return;
+    bgmTimer = setInterval(() => {
+      if (!soundOn || state !== 'playing') return;
+      const ac = ensureAudio();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const mFreq = BGM_MELODY[bgmStep % BGM_MELODY.length];
+      const bFreq = BGM_BASS[bgmStep % BGM_BASS.length];
+      if (mFreq > 0) {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(mFreq, now);
+        g.gain.setValueAtTime(0.028, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+      if (bFreq > 0) {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(bFreq, now);
+        g.gain.setValueAtTime(0.036, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      }
+      bgmStep++;
+    }, 175);
+  }
+
+  function stopBGM() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
   }
 
   // --- Resize ---
@@ -398,6 +627,8 @@
       gaps: [],
       ramps: [],
       obstacles: [],
+      coins: [],
+      icePatches: [],
       bgProps: [] // tree, bgHouse, bear
     };
     streamWorldAhead(2400);
@@ -457,6 +688,17 @@
         }
         world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false });
 
+        // Arc of bonus snowflake coins guiding the jump trajectory!
+        const coinCount = tier === 3 ? 6 : tier === 2 ? 5 : 3;
+        const arcSpan = tier === 3 ? 340 : tier === 2 ? 250 : 170;
+        const arcHeight = tier === 3 ? 190 : tier === 2 ? 140 : 95;
+        for (let i = 0; i < coinCount; i++) {
+          const t = (i + 0.5) / coinCount;
+          const cx = cursor + rampW + t * arcSpan;
+          const cy = getBaseSlopeY(cx) - rampH - Math.sin(t * Math.PI) * arcHeight - 28;
+          world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
+        }
+
         if (Math.random() < (diff === 'easy' ? 0.46 : 0.68)) {
           const gapW = (diff === 'easy' ? 115 : 145) + tier * 42 + Math.random() * 40;
           world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 12, w: gapW, cleared: false });
@@ -490,6 +732,21 @@
           hit: false,
           cleared: false
         });
+        // Add a guiding coin above obstacle so jumping feels rewarding
+        world.coins.push({
+          id: world.idCounter++,
+          x: cursor + w * 0.5,
+          y: getBaseSlopeY(cursor + w * 0.5) - h - 56,
+          got: false
+        });
+        // Occasional ice boost strip between obstacles!
+        if (Math.random() < 0.34) {
+          world.icePatches.push({
+            id: world.idCounter++,
+            x: cursor + w + 150,
+            w: 140 + Math.random() * 60
+          });
+        }
         world.nextFeatureX = cursor + w + (diff === 'easy' ? 500 + Math.random() * 260 : 390 + Math.random() * 210) - progressFactor * 75;
       }
     }
@@ -499,6 +756,8 @@
     if (world.gaps.length > 24) world.gaps = world.gaps.filter((g) => g.x + g.w > pruneX);
     if (world.ramps.length > 24) world.ramps = world.ramps.filter((r) => r.x + r.w > pruneX);
     if (world.obstacles.length > 32) world.obstacles = world.obstacles.filter((o) => o.x + o.w > pruneX);
+    if (world.coins.length > 64) world.coins = world.coins.filter((c) => !c.got && c.x > pruneX);
+    if (world.icePatches.length > 24) world.icePatches = world.icePatches.filter((ic) => ic.x + ic.w > pruneX);
     if (world.bgProps.length > 48) world.bgProps = world.bgProps.filter((b) => b.x > pruneX - 180);
   }
 
@@ -597,9 +856,14 @@
       rideScoreTotal: 0,
       flipScoreTotal: 0,
       bonusScoreTotal: 0,
+      combo: 0,
+      iceBoostTimer: 0,
       dead: false,
       cleared: false
     };
+    feverTrail = [];
+    bgmStep = 0;
+    startBGM();
 
     camera.x = player.x - viewW * 0.24;
     camera.y = player.y - viewH * 0.56;
@@ -617,12 +881,14 @@
 
   async function endGame(cleared) {
     state = 'gameover';
+    stopBGM();
     player.cleared = cleared;
     player.dead = !cleared;
 
     if (cleared) {
       player.score += 500;
-      sfxClear();
+      const notes = [523, 659, 784, 1046];
+      notes.forEach((f, i) => setTimeout(() => playTone(f, f, 0.14, 'square', 0.08), i * 95));
       resultBadge.textContent = 'RUN CLEAR!';
       resultBadge.className = 'result-badge';
       resultTitle.textContent = '완주 성공!';
@@ -630,6 +896,15 @@
       resultBadge.textContent = 'WIPEOUT';
       resultBadge.className = 'result-badge fail';
       resultTitle.textContent = '넘어졌습니다!';
+    }
+
+    // Earn 10% of final score as coins!
+    const earnedCoins = Math.floor(player.score * 0.10);
+    profile.coins += earnedCoins;
+    saveProfile(profile);
+    updateCoinUI();
+    if (coinRewardEl) {
+      coinRewardEl.textContent = `🪙 +${earnedCoins} 코인 적립! (총 ${profile.coins}C)`;
     }
 
     const pct = Math.min(100, (player.x / world.finishX) * 100);
@@ -690,9 +965,26 @@
     }[ch]));
   }
 
+  function getComboMult() {
+    if (!player) return 1.0;
+    if (player.combo >= 3) return 2.0;
+    if (player.combo >= 2) return 1.5;
+    return 1.0;
+  }
+
   function updateHUD() {
     if (!player || !world) return;
     hudScore.textContent = String(player.score);
+
+    if (hudCombo) {
+      if (player.combo >= 2) {
+        const mult = getComboMult();
+        hudCombo.textContent = player.combo >= 3 ? `FEVER x${mult.toFixed(1)}!` : `COMBO x${mult.toFixed(1)}`;
+        hudCombo.className = player.combo >= 3 ? 'hud-combo fever' : 'hud-combo';
+      } else {
+        hudCombo.className = 'hud-combo hidden';
+      }
+    }
 
     const pct = Math.min(100, Math.max(0, (player.x / world.finishX) * 100));
     progFill.style.width = `${pct.toFixed(2)}%`;
@@ -834,10 +1126,28 @@
     titleScreen.classList.remove('hidden');
   });
 
-  btnSound.addEventListener('click', () => {
+  function toggleSound() {
     soundOn = !soundOn;
-    btnSound.textContent = soundOn ? '🔊 사운드 ON' : '🔇 사운드 OFF';
-  });
+    const label = soundOn ? '🔊 사운드 ON' : '🔇 사운드 OFF';
+    btnSound.textContent = label;
+    if (hudSoundBtn) hudSoundBtn.textContent = soundOn ? '🔊' : '🔇';
+    if (soundOn && state === 'playing') startBGM();
+    else if (!soundOn) stopBGM();
+  }
+
+  btnSound.addEventListener('click', toggleSound);
+  if (hudSoundBtn) hudSoundBtn.addEventListener('click', toggleSound);
+  if (btnShop) {
+    btnShop.addEventListener('click', () => {
+      renderShop();
+      shopScreen.classList.remove('hidden');
+    });
+  }
+  if (btnCloseShop) {
+    btnCloseShop.addEventListener('click', () => {
+      shopScreen.classList.add('hidden');
+    });
+  }
 
   scoreForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -882,17 +1192,47 @@
 
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
     if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - dt);
+    if (player.iceBoostTimer > 0) player.iceBoostTimer = Math.max(0, player.iceBoostTimer - dt);
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
 
-    // Progressive speed + slowdown penalty (preserve full momentum while airborne!)
+    // Check ice boost strips when on ground
+    let onIce = false;
+    if (player.onGround) {
+      for (const ic of world.icePatches) {
+        if (player.x >= ic.x && player.x <= ic.x + ic.w) {
+          onIce = true;
+          if (player.iceBoostTimer <= 0.1) sfxIce();
+          player.iceBoostTimer = 0.75;
+          break;
+        }
+      }
+    }
+
+    // Progressive speed + slowdown/ice penalty (preserve full momentum while airborne!)
     const speedMult = getSpeedMultiplier(elapsedTime);
     const fullTargetSpeed = BASE_SPEED[difficulty] * speedMult;
     if (player.onGround) {
-      const targetSpeed = fullTargetSpeed * (player.slowTimer > 0 ? 0.50 : 1.0);
+      const iceMult = player.iceBoostTimer > 0 ? 1.28 : 1.0;
+      const slowMult = player.slowTimer > 0 ? 0.50 : 1.0;
+      const targetSpeed = fullTargetSpeed * slowMult * iceMult;
       player.vx += (targetSpeed - player.vx) * Math.min(1, dt * 5.5);
+      if (onIce && Math.random() < 0.7) {
+        particles.push({ x: player.x - 14, y: player.y - 2, vx: -60, vy: -30, size: 4, color: '#8be9fd', life: 0.3 });
+      }
     }
     // In mid-air, keep exact horizontal inertia (player.vx unchanged!)
     player.x += player.vx * dt;
+
+    // Track rainbow/skin trail
+    const sk = getActiveSkin();
+    if (player.combo >= 2 || player.iceBoostTimer > 0 || sk.id !== 'basic') {
+      feverTrail.push({ x: player.x, y: player.y - 10, life: 0.36, color: sk.trail });
+      if (feverTrail.length > 26) feverTrail.shift();
+    }
+    for (let i = feverTrail.length - 1; i >= 0; i--) {
+      feverTrail[i].life -= dt;
+      if (feverTrail[i].life <= 0) feverTrail.splice(i, 1);
+    }
 
     // Stream terrain ahead of player
     streamWorldAhead(player.x + viewW + 1400);
@@ -988,20 +1328,23 @@
           // 거꾸로 착지 -> 하트 -1, 감속, 점수 없음
           takeDamage('거꾸로 착지!');
         } else if (absRel > CLEAN_LAND_RAD) {
-          // 보드 양 끝 모서리 착지 -> 하트 유지, 감속, 점수 없음
+          // 보드 양 끝 모서리 착지 -> 하트 유지, 감속, 콤보 초기화, 점수 없음
+          player.combo = 0;
           player.slowTimer = Math.max(player.slowTimer, 0.9);
           camera.shake = 5;
           sfxEdgeLand();
           spawnParticles(player.x, player.y, 10, '#ff8c42', 120);
           addPopup(player.x, player.y - 52, '모서리 착지! 감속', '#ff8c42');
         } else if (player.airFlipsCount > 0) {
-          // 제대로 착지 -> 점수 획득 & 속도 감소 없음!
-          const pts = calcFlipScore(player.airFlipsCount);
+          // 제대로 착지 -> 콤보 증가 + 배율 적용 점수 획득 & 속도 감소 없음!
+          player.combo += 1;
+          const mult = getComboMult();
+          const pts = Math.round(calcFlipScore(player.airFlipsCount) * mult);
           player.score += pts;
           player.flipScoreTotal += pts;
           const dirName = player.airFlipDir < 0 ? '백플립' : '프런트플립';
-          const techBonus = player.airFlipsCount >= 2 ? ' (기술보너스!)' : '';
-          addPopup(player.x, player.y - 58, `${dirName} ${player.airFlipsCount}바퀴 +${pts}${techBonus}`, '#ffd93d');
+          const comboTag = mult > 1 ? ` x${mult.toFixed(1)}` : '';
+          addPopup(player.x, player.y - 58, `${dirName} ${player.airFlipsCount}바퀴 +${pts}${comboTag}`, '#ffd93d');
           spawnParticles(player.x, player.y, 16, '#ffd93d', 180);
           sfxBonus();
         } else {
@@ -1047,6 +1390,21 @@
       }
     }
 
+    // Collect snowflake coins
+    for (const c of world.coins) {
+      if (c.got) continue;
+      const dx = player.x - c.x;
+      const dy = (player.y - 24) - c.y;
+      if (dx * dx + dy * dy < 34 * 34) {
+        c.got = true;
+        const pts = Math.round(10 * getComboMult());
+        player.score += pts;
+        player.bonusScoreTotal += pts;
+        sfxCoin();
+        spawnParticles(c.x, c.y, 6, '#ffe46b', 90);
+      }
+    }
+
     // Check gap bonus
     for (const gap of world.gaps) {
       if (!gap.cleared && player.x > gap.x + gap.w + 10) {
@@ -1089,6 +1447,7 @@
 
   function takeDamage(label) {
     if (player.invuln > 0) return;
+    player.combo = 0;
     player.hp -= 1;
     player.invuln = 1.0;
     player.slowTimer = 1.1;
@@ -1340,6 +1699,27 @@
       ctx.fillRect(g.x - 12, ly - 24, 10, 8);
     }
 
+    // Ice boost strips right on the slope surface
+    for (const ic of world.icePatches) {
+      if (ic.x + ic.w < startX || ic.x > endX) continue;
+      const iy1 = getBaseSlopeY(ic.x);
+      const iy2 = getBaseSlopeY(ic.x + ic.w);
+      ctx.fillStyle = '#5ce1e6';
+      ctx.beginPath();
+      ctx.moveTo(ic.x, iy1 - 2);
+      ctx.lineTo(ic.x + ic.w, iy2 - 2);
+      ctx.lineTo(ic.x + ic.w, iy2 + 12);
+      ctx.lineTo(ic.x, iy1 + 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ic.x + 8, iy1 + 1);
+      ctx.lineTo(ic.x + ic.w - 8, iy2 + 1);
+      ctx.stroke();
+    }
+
     // Jump ramps (tier 1: normal cyan, tier 2: double yellow, tier 3: super triple magenta)
     for (const r of world.ramps) {
       if (r.x + r.w < startX || r.x > endX) continue;
@@ -1503,47 +1883,73 @@
     ctx.restore();
   }
 
+  function drawCoins() {
+    for (const c of world.coins) {
+      if (c.got || c.x < camera.x - 40 || c.x > camera.x + viewW + 40) continue;
+      const bob = Math.sin(animTick * 6 + c.id) * 4;
+      const cy = c.y + bob;
+      ctx.fillStyle = '#ffd93d';
+      ctx.fillRect(c.x - 8, cy - 8, 16, 16);
+      ctx.strokeStyle = '#111625';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(c.x - 8, cy - 8, 16, 16);
+      ctx.fillStyle = '#fff5c2';
+      ctx.fillRect(c.x - 3, cy - 5, 6, 10);
+    }
+  }
+
   function drawSnowboarder() {
     if (!player) return;
     if (player.invuln > 0 && Math.floor(player.invuln * 16) % 2 === 0) return;
+    const sk = getActiveSkin();
+
+    // Draw rainbow fever trail or skin trail
+    const rainbow = ['#ff595e', '#ff8c42', '#ffd93d', '#6bcb77', '#5ce1e6', '#a78bfa'];
+    for (let i = 0; i < feverTrail.length; i++) {
+      const tr = feverTrail[i];
+      ctx.globalAlpha = Math.max(0, tr.life * 1.4);
+      ctx.fillStyle = player.combo >= 3 ? rainbow[i % rainbow.length] : tr.color;
+      ctx.fillRect(tr.x - 10, tr.y - 4, 14, 8);
+    }
+    ctx.globalAlpha = 1;
 
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
 
     // Snowboard (curved nose & tail + bindings)
-    ctx.fillStyle = '#ffd93d';
+    ctx.fillStyle = sk.board;
     ctx.fillRect(-22, -6, 44, 6);
-    ctx.fillStyle = '#ff595e';
-    ctx.fillRect(18, -10, 6, 6); // nose tip
-    ctx.fillRect(-24, -10, 5, 5); // tail tip
+    ctx.fillStyle = sk.tip;
+    ctx.fillRect(18, -10, 6, 6);
+    ctx.fillRect(-24, -10, 5, 5);
     ctx.fillStyle = '#222';
     ctx.fillRect(-10, -8, 6, 3);
     ctx.fillRect(4, -8, 6, 3);
 
     // Wide snowboard stance legs
-    ctx.fillStyle = '#1e2a4a';
+    ctx.fillStyle = sk.pants;
     ctx.fillRect(-9, -20, 6, 12);
     ctx.fillRect(4, -20, 6, 12);
 
     // Jacket
-    ctx.fillStyle = '#5ce1e6';
+    ctx.fillStyle = sk.jacket;
     ctx.fillRect(-10, -36, 20, 17);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = sk.stripe;
     ctx.fillRect(-10, -28, 20, 3);
 
-    // Dynamic scarf flutter
+    // Dynamic cape / scarf flutter
     const flutter = Math.sin(animTick * 18) * 3;
-    ctx.fillStyle = '#ff595e';
-    ctx.fillRect(-24, -36 + flutter * 0.5, 16, 5);
-    ctx.fillRect(-30, -34 + flutter, 8, 4);
+    ctx.fillStyle = sk.cape;
+    ctx.fillRect(-24, -36 + flutter * 0.5, 16, 6);
+    ctx.fillRect(-30, -34 + flutter, 8, 5);
 
-    // Helmet & Goggles
-    ctx.fillStyle = '#ffd7b5';
+    // Head, Goggles & Helmet
+    ctx.fillStyle = sk.skin;
     ctx.fillRect(-7, -48, 14, 12);
-    ctx.fillStyle = '#ff8c42';
+    ctx.fillStyle = sk.goggle;
     ctx.fillRect(-1, -45, 10, 5);
-    ctx.fillStyle = '#1e2a4a';
+    ctx.fillStyle = sk.helmet;
     ctx.fillRect(-9, -53, 18, 6);
 
     ctx.restore();
@@ -1562,6 +1968,7 @@
       ctx.translate(-Math.floor(camera.x + shakeX), -Math.floor(camera.y + shakeY));
 
       drawTerrain(night);
+      drawCoins();
 
       for (const obs of world.obstacles) {
         if (obs.x + obs.w < camera.x - 100 || obs.x > camera.x + viewW + 100) continue;
