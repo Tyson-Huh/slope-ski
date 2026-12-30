@@ -10,7 +10,7 @@
   const progMarker = document.getElementById('prog-marker');
   const hudScore = document.getElementById('hud-score');
   const hudDiff = document.getElementById('hud-diff');
-  const hudTod = document.getElementById('hud-tod');
+  const hudTod = document.getElementById('hud-time-of-day');
   const hudSpeed = document.getElementById('hud-speed');
   const hudHp = document.getElementById('hud-hp');
   const airStatus = document.getElementById('air-status');
