@@ -209,8 +209,23 @@
     } catch (_) {}
   }
 
+  function enforceLockedBoardPixels() {
+    // Rows 14-15 are locked to the standard snowboard so hitbox & stance stay identical!
+    for (let x = 0; x < 16; x++) {
+      customPixels[14 * 16 + x] = null;
+      customPixels[15 * 16 + x] = null;
+    }
+    for (let x = 2; x <= 13; x++) customPixels[14 * 16 + x] = '#ffd93d';
+    customPixels[14 * 16 + 2] = '#ff595e';
+    customPixels[14 * 16 + 13] = '#ff595e';
+    for (let x = 3; x <= 12; x++) customPixels[15 * 16 + x] = '#1e2a4a';
+    customPixels[14 * 16 + 5] = '#111827';
+    customPixels[14 * 16 + 10] = '#111827';
+  }
+
   function renderEditorCanvas() {
     if (!skinEditorCanvas) return;
+    enforceLockedBoardPixels();
     const ectx = skinEditorCanvas.getContext('2d');
     const cell = 16;
     ectx.clearRect(0, 0, 256, 256);
@@ -221,13 +236,21 @@
           ectx.fillStyle = col;
           ectx.fillRect(x * cell, y * cell, cell, cell);
         } else {
-          ectx.fillStyle = (x + y) % 2 === 0 ? '#1f2b45' : '#182238';
+          ectx.fillStyle = y >= 14 ? '#2b344d' : ((x + y) % 2 === 0 ? '#1f2b45' : '#182238');
           ectx.fillRect(x * cell, y * cell, cell, cell);
         }
-        ectx.strokeStyle = 'rgba(255,255,255,0.09)';
+        ectx.strokeStyle = y >= 14 ? 'rgba(255,217,61,0.32)' : 'rgba(255,255,255,0.09)';
         ectx.strokeRect(x * cell, y * cell, cell, cell);
       }
     }
+    // Highlight divider above locked board zone
+    ectx.strokeStyle = '#ffd93d';
+    ectx.lineWidth = 2;
+    ectx.beginPath();
+    ectx.moveTo(0, 14 * cell);
+    ectx.lineTo(256, 14 * cell);
+    ectx.stroke();
+    ectx.lineWidth = 1;
   }
 
   function paintEditorAt(clientX, clientY) {
@@ -235,7 +258,7 @@
     const rect = skinEditorCanvas.getBoundingClientRect();
     const gx = Math.floor(((clientX - rect.left) / rect.width) * 16);
     const gy = Math.floor(((clientY - rect.top) / rect.height) * 16);
-    if (gx < 0 || gx >= 16 || gy < 0 || gy >= 16) return;
+    if (gx < 0 || gx >= 16 || gy < 0 || gy >= 14) return; // Rows 14-15 locked!
     customPixels[gy * 16 + gx] = editorColor === 'ERASE' ? null : editorColor;
     renderEditorCanvas();
   }
@@ -274,6 +297,7 @@
     if (btnEditorClear) {
       btnEditorClear.addEventListener('click', () => {
         customPixels = Array(256).fill(null);
+        enforceLockedBoardPixels();
         renderEditorCanvas();
       });
     }
@@ -297,12 +321,14 @@
 
   function openSkinEditor() {
     loadCustomPixels();
-    // Seed simple template if completely blank
-    if (customPixels.every((v) => !v)) {
-      for (let x = 3; x <= 12; x++) customPixels[14 * 16 + x] = '#facc15';
+    // Seed simple template if upper body is completely blank
+    if (customPixels.slice(0, 14 * 16).every((v) => !v)) {
       for (let x = 6; x <= 9; x++) for (let y = 3; y <= 6; y++) customPixels[y * 16 + x] = '#ffd7b5';
-      for (let x = 5; x <= 10; x++) for (let y = 7; y <= 11; y++) customPixels[y * 16 + x] = '#5ce1e6';
+      for (let x = 5; x <= 10; x++) for (let y = 7; y <= 12; y++) customPixels[y * 16 + x] = '#5ce1e6';
+      customPixels[13 * 16 + 6] = '#1e2a4a';
+      customPixels[13 * 16 + 9] = '#1e2a4a';
     }
+    enforceLockedBoardPixels();
     renderEditorCanvas();
     editorScreen.classList.remove('hidden');
   }
@@ -465,12 +491,12 @@
   updateCoinUI();
 
   function drawSkinCharacter(targetCtx, sk, flutter = 0) {
-    // Custom 16x16 user-drawn pixel skin!
-    if (sk.extra === 'custom' && customPixels.some(Boolean)) {
+    // Custom 16x16 user-drawn pixel skin (board locked identical to all skins!)
+    if (sk.extra === 'custom' && customPixels.slice(0, 14 * 16).some(Boolean)) {
       const px = 3.6;
       const ox = -8 * px;
       const oy = -15.5 * px;
-      for (let y = 0; y < 16; y++) {
+      for (let y = 0; y < 14; y++) {
         for (let x = 0; x < 16; x++) {
           const col = customPixels[y * 16 + x];
           if (!col) continue;
@@ -478,6 +504,18 @@
           targetCtx.fillRect(ox + x * px, oy + y * px, px + 0.3, px + 0.3);
         }
       }
+      // Identical fixed snowboard + bindings on every skin
+      targetCtx.lineWidth = 2.2;
+      targetCtx.strokeStyle = '#0f172a';
+      targetCtx.fillStyle = '#ffd93d';
+      targetCtx.fillRect(-26, -7, 52, 7);
+      targetCtx.fillStyle = '#ff595e';
+      targetCtx.fillRect(20, -11, 8, 7);
+      targetCtx.fillRect(-28, -11, 7, 6);
+      targetCtx.strokeRect(-26, -7, 52, 7);
+      targetCtx.fillStyle = '#111827';
+      targetCtx.fillRect(-12, -12, 8, 6);
+      targetCtx.fillRect(5, -12, 8, 6);
       return;
     }
 
@@ -1112,12 +1150,15 @@
       world.nextBgX += 155 + Math.random() * 145;
     }
 
-    // Stream gameplay features (generous, smooth spacing!)
+    // Stream gameplay features with SPEED-SCALED SAFE LANDING SPACING!
     const endBuffer = world.finishX - 750;
     while (world.nextFeatureX < Math.min(targetX, endBuffer)) {
       const cursor = world.nextFeatureX;
-      // Gently tighten spacing over distance without getting cramped
-      const progressFactor = Math.min(1, cursor / (diff === 'easy' ? 140000 : 320000));
+      // Estimate speed at this point in the run so faster runs ALWAYS get wider safe gaps!
+      const estMult = 1 + Math.min(diff === 'easy' ? 0.55 : 0.78, cursor / (COURSE_LENGTH[diff] * 0.92));
+      const estVx = Math.max(BASE_SPEED[diff] * estMult, player ? player.vx : BASE_SPEED[diff]);
+      // Minimum safe landing runway after touching down before next obstacle/gap
+      const safeRunway = Math.max(460, estVx * (diff === 'easy' ? 1.55 : 1.30));
       const roll = Math.random();
 
       if (roll < 0.30) {
@@ -1129,14 +1170,12 @@
         let boost = -520;
         let speedBoost = 1.04;
         if (tierRoll > 0.88) {
-          // Rare Super Triple Ramp!
           tier = 3;
           rampW = diff === 'easy' ? 190 : 176;
           rampH = diff === 'easy' ? 76 : 82;
           boost = -820;
           speedBoost = 1.14;
         } else if (tierRoll > 0.58) {
-          // Double Big-Air Ramp!
           tier = 2;
           rampW = diff === 'easy' ? 162 : 150;
           rampH = diff === 'easy' ? 58 : 64;
@@ -1146,21 +1185,21 @@
         world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false });
 
         // Exact physics-matched coin arc along real launch trajectory!
-        const estVx = BASE_SPEED[diff] * speedBoost * 1.12;
+        const rampVx = estVx * speedBoost;
         const launchX = cursor + rampW;
         const launchY = getBaseSlopeY(launchX) - rampH;
         const coinCount = tier === 3 ? 6 : tier === 2 ? 5 : 3;
         const totalFlightT = Math.min(1.85, (2 * Math.abs(boost)) / GRAVITY * 0.92);
+        const landingDist = rampVx * totalFlightT;
         for (let i = 0; i < coinCount; i++) {
           const frac = (i + 0.6) / (coinCount + 0.35);
           const ft = frac * totalFlightT;
-          const cx = launchX + estVx * ft;
+          const cx = launchX + rampVx * ft;
           const cy = launchY + boost * ft + 0.5 * GRAVITY * ft * ft - 20;
           world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
         }
 
         // Mid/late-course sneaky HEART trap right past ramp lip!
-        // Placed LOW so players who reflexively jump fly right OVER it.
         for (let hi = 0; hi < world.heartTargets.length; hi++) {
           if (!world.heartSpawned[hi] && cursor >= world.heartTargets[hi]) {
             world.heartSpawned[hi] = true;
@@ -1176,9 +1215,10 @@
           const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
           const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
           world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 12, w: gapW, type: gType, cleared: false });
-          world.nextFeatureX = cursor + rampW + gapW + (diff === 'easy' ? 560 + Math.random() * 200 : 440 + Math.random() * 170) - progressFactor * 80;
+          // Guarantee generous clear snow AFTER the ballistic landing spot!
+          world.nextFeatureX = launchX + Math.max(landingDist, gapW + 40) + safeRunway * 0.72 + Math.random() * 160;
         } else {
-          world.nextFeatureX = cursor + rampW + (diff === 'easy' ? 540 + Math.random() * 200 : 440 + Math.random() * 160) - progressFactor * 70;
+          world.nextFeatureX = launchX + landingDist + safeRunway * 0.68 + Math.random() * 160;
         }
       } else if (roll < 0.42) {
         const isBigCliff = Math.random() < 0.36;
@@ -1193,7 +1233,8 @@
             const cy = getBaseSlopeY(dropX - 10) + ci * 110;
             world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
           }
-          world.nextFeatureX = dropX + 1180;
+          // Huge clear landing slope after a giant cliff drop!
+          world.nextFeatureX = dropX + Math.max(1250, estVx * 3.1);
         } else {
           const gapW = diff === 'easy'
             ? 92 + Math.random() * 34
@@ -1201,7 +1242,7 @@
           const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
           const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
           world.gaps.push({ id: world.idCounter++, x: cursor, w: gapW, type: gType, cleared: false });
-          world.nextFeatureX = cursor + gapW + (diff === 'easy' ? 560 + Math.random() * 210 : 440 + Math.random() * 170) - progressFactor * 80;
+          world.nextFeatureX = cursor + gapW + safeRunway + Math.random() * 180;
         }
       } else {
         // Varied obstacle roster: rudolph sled, gift stack, snowman, tree, car, rideable house!
@@ -1234,8 +1275,8 @@
           y: getBaseSlopeY(cursor + w * 0.5) - h - 56,
           got: false
         });
-        // Occasional ice boost strip between obstacles!
-        if (Math.random() < 0.34) {
+        // Occasional ice boost strip between obstacles (only when safe runway permits!)
+        if (Math.random() < 0.34 && safeRunway > 480) {
           world.icePatches.push({
             id: world.idCounter++,
             x: cursor + w + 150,
@@ -1254,7 +1295,9 @@
             got: false
           });
         }
-        world.nextFeatureX = cursor + w + (diff === 'easy' ? 500 + Math.random() * 260 : 390 + Math.random() * 210) - progressFactor * 75;
+        // Speed-scaled spacing so faster speeds NEVER dump you onto the next obstacle!
+        const extraAir = type === 'house' ? estVx * 0.45 : 0;
+        world.nextFeatureX = cursor + w + extraAir + safeRunway + Math.random() * 200;
       }
     }
 
