@@ -194,6 +194,157 @@ body {
   text-shadow: 2px 2px 0 #000;
 }
 
+.hud-combo {
+  font-size: 11px;
+  color: #111;
+  background: var(--accent-cyan);
+  padding: 1px 5px;
+  margin-top: 2px;
+  display: inline-block;
+  font-weight: bold;
+}
+
+.hud-combo.fever {
+  background: linear-gradient(90deg, #ff595e, #ffd93d, #6bcb77, #5ce1e6);
+  color: #111;
+}
+
+.hud-mini-btn {
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  cursor: pointer;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.title-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.btn-shop {
+  background: #ffd93d;
+  font-size: 14px;
+  padding: 9px 16px;
+  width: 100%;
+}
+
+/* Skin Shop */
+.shop-panel {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+
+.shop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.shop-title {
+  font-size: 22px;
+  color: var(--accent-yellow);
+  text-shadow: 2px 2px 0 #000;
+}
+
+.coin-pill {
+  background: #0c1322;
+  border: 2px solid var(--accent-yellow);
+  color: var(--accent-yellow);
+  font-size: 13px;
+  padding: 4px 10px;
+}
+
+.shop-note {
+  font-size: 11px;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.skin-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.skin-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.skin-card.equipped {
+  border-color: var(--accent-yellow);
+  background: rgba(255, 217, 61, 0.14);
+}
+
+.skin-swatch {
+  width: 48px;
+  height: 36px;
+  border: 2px solid #111;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+}
+
+.skin-name {
+  font-size: 13px;
+  color: var(--text-light);
+}
+
+.skin-desc {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.skin-btn {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  width: 100%;
+  border: 2px solid #fff;
+  cursor: pointer;
+  color: #111;
+  background: var(--accent-cyan);
+}
+
+.skin-btn.buy {
+  background: var(--accent-yellow);
+}
+
+.skin-btn.equipped {
+  background: var(--accent-green);
+}
+
+.skin-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.coin-reward {
+  display: inline-block;
+  background: rgba(255, 217, 61, 0.18);
+  border: 2px solid var(--accent-yellow);
+  color: var(--accent-yellow);
+  font-size: 12px;
+  padding: 4px 10px;
+  margin-bottom: 10px;
+}
+
 #air-status {
   position: absolute;
   top: 24%;
