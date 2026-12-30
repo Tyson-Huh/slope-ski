@@ -82,93 +82,81 @@
   const EDGE_LAND_RAD = 1.55;  // ~41도~89도: 보드 모서리 착지 (점수 X, 감속 O, 하트 X)
   // > 1.55 rad: 거꾸로 착지 (하트 -1, 감속 O, 점수 X)
 
-  // --- Original 8-bit Archetype Skins (unlocked with coins = 10% of score) ---
+  // --- Original 8-bit Archetype Skins (equal price: 800C, basic free!) ---
   const PROFILE_KEY = 'slope_ski_profile_v1';
+  const SKIN_PRICE = 800;
   const SKINS = [
     {
       id: 'basic',
       name: '기본 보더',
-      icon: '🏂',
-      desc: '클래식 스노보더',
+      desc: '클래식',
       price: 0,
-      board: '#ffd93d',
-      tip: '#ff595e',
-      jacket: '#5ce1e6',
-      stripe: '#ffffff',
-      cape: '#ff595e',
-      helmet: '#1e2a4a',
-      goggle: '#ff8c42',
-      pants: '#1e2a4a',
-      skin: '#ffd7b5',
-      trail: '#e8f4ff'
+      board: '#ffd93d', tip: '#ff595e', jacket: '#5ce1e6', stripe: '#ffffff',
+      cape: '#ff595e', helmet: '#1e2a4a', goggle: '#ff8c42', pants: '#1e2a4a',
+      skin: '#ffd7b5', trail: '#e8f4ff', extra: 'none'
+    },
+    {
+      id: 'worker',
+      name: '노가다',
+      desc: '안전모 · 형광 조끼',
+      price: SKIN_PRICE,
+      board: '#f59e0b', tip: '#1f2937', jacket: '#d9f927', stripe: '#cbd5e1',
+      cape: '#facc15', helmet: '#facc15', goggle: '#111827', pants: '#2563eb',
+      skin: '#f2c29b', trail: '#fde047', extra: 'worker'
+    },
+    {
+      id: 'office',
+      name: '직장인',
+      desc: '블랙 슈트 · 넥타이',
+      price: SKIN_PRICE,
+      board: '#334155', tip: '#94a3b8', jacket: '#111827', stripe: '#e5e7eb',
+      cape: '#374151', helmet: '#1f2937', goggle: '#0f172a', pants: '#111827',
+      skin: '#ffd7b5', trail: '#cbd5e1', extra: 'office'
+    },
+    {
+      id: 'barista',
+      name: '자영업자',
+      desc: '멜빵 · 커피 한 잔',
+      price: SKIN_PRICE,
+      board: '#92400e', tip: '#fef3c7', jacket: '#d6b48a', stripe: '#78350f',
+      cape: '#78350f', helmet: '#3f2e21', goggle: '#451a03', pants: '#3b4252',
+      skin: '#ffd7b5', trail: '#fde68a', extra: 'barista'
     },
     {
       id: 'ice_queen',
       name: '빙결의 여왕',
-      icon: '❄️',
-      desc: '얼음 망토 · 눈꽃 트레일',
-      price: 600,
-      board: '#8be9fd',
-      tip: '#ffffff',
-      jacket: '#4dc9f6',
-      stripe: '#e0fbff',
-      cape: '#c8f4ff',
-      helmet: '#ffe066',
-      goggle: '#ffffff',
-      pants: '#3b82b6',
-      skin: '#ffe6d5',
-      trail: '#b8f2ff'
+      desc: '얼음 망토',
+      price: SKIN_PRICE,
+      board: '#8be9fd', tip: '#ffffff', jacket: '#4dc9f6', stripe: '#e0fbff',
+      cape: '#c8f4ff', helmet: '#ffe066', goggle: '#ffffff', pants: '#3b82b6',
+      skin: '#ffe6d5', trail: '#b8f2ff', extra: 'none'
     },
     {
       id: 'web_hero',
       name: '거미 히어로',
-      icon: '🕷️',
-      desc: '레드/블루 수트 · 웹 보드',
-      price: 900,
-      board: '#ff2e43',
-      tip: '#1e50b8',
-      jacket: '#e62235',
-      stripe: '#1e50b8',
-      cape: '#e62235',
-      helmet: '#e62235',
-      goggle: '#ffffff',
-      pants: '#1e50b8',
-      skin: '#e62235',
-      trail: '#ffffff'
+      desc: '레드/블루 수트',
+      price: SKIN_PRICE,
+      board: '#ff2e43', tip: '#1e50b8', jacket: '#e62235', stripe: '#1e50b8',
+      cape: '#e62235', helmet: '#e62235', goggle: '#ffffff', pants: '#1e50b8',
+      skin: '#e62235', trail: '#ffffff', extra: 'none'
     },
     {
       id: 'green_giant',
       name: '초록 거인',
-      icon: '💪',
-      desc: '파워 그린 · 퍼플 보드',
-      price: 1100,
-      board: '#8b3dff',
-      tip: '#6bcb77',
-      jacket: '#49b84d',
-      stripe: '#2e7d32',
-      cape: '#8b3dff',
-      helmet: '#1c1f24',
-      goggle: '#2e7d32',
-      pants: '#6b3fa0',
-      skin: '#57cc59',
-      trail: '#7dff84'
+      desc: '파워 그린',
+      price: SKIN_PRICE,
+      board: '#8b3dff', tip: '#6bcb77', jacket: '#49b84d', stripe: '#2e7d32',
+      cape: '#8b3dff', helmet: '#1c1f24', goggle: '#2e7d32', pants: '#6b3fa0',
+      skin: '#57cc59', trail: '#7dff84', extra: 'none'
     },
     {
       id: 'thunder_god',
       name: '천둥의 신',
-      icon: '⚡',
-      desc: '붉은 망토 · 번개 트레일',
-      price: 1400,
-      board: '#b0b8c8',
-      tip: '#ffd93d',
-      jacket: '#2c3e55',
-      stripe: '#ffd93d',
-      cape: '#d92626',
-      helmet: '#c8d1dc',
-      goggle: '#5ce1e6',
-      pants: '#1b2230',
-      skin: '#ffd7b5',
-      trail: '#ffe45e'
+      desc: '붉은 망토 · 번개',
+      price: SKIN_PRICE,
+      board: '#b0b8c8', tip: '#ffd93d', jacket: '#2c3e55', stripe: '#ffd93d',
+      cape: '#d92626', helmet: '#c8d1dc', goggle: '#5ce1e6', pants: '#1b2230',
+      skin: '#ffd7b5', trail: '#ffe45e', extra: 'none'
     }
   ];
 
@@ -320,6 +308,75 @@
   }
   updateCoinUI();
 
+  function drawSkinCharacter(targetCtx, sk, flutter = 0) {
+    // Snowboard (curved nose & tail + bindings)
+    targetCtx.fillStyle = sk.board;
+    targetCtx.fillRect(-22, -6, 44, 6);
+    targetCtx.fillStyle = sk.tip;
+    targetCtx.fillRect(18, -10, 6, 6);
+    targetCtx.fillRect(-24, -10, 5, 5);
+    targetCtx.fillStyle = '#222';
+    targetCtx.fillRect(-10, -8, 6, 3);
+    targetCtx.fillRect(4, -8, 6, 3);
+
+    // Wide snowboard stance legs
+    targetCtx.fillStyle = sk.pants;
+    targetCtx.fillRect(-9, -20, 6, 12);
+    targetCtx.fillRect(4, -20, 6, 12);
+
+    // Jacket / Suit
+    targetCtx.fillStyle = sk.jacket;
+    targetCtx.fillRect(-10, -36, 20, 17);
+    targetCtx.fillStyle = sk.stripe;
+    targetCtx.fillRect(-10, -28, 20, 3);
+
+    // Extra job-skin pixel details
+    if (sk.extra === 'worker') {
+      // High-vis vest reflective X / cross bands
+      targetCtx.fillStyle = '#e2e8f0';
+      targetCtx.fillRect(-10, -23, 20, 3);
+      targetCtx.fillRect(-7, -36, 3, 17);
+      targetCtx.fillRect(4, -36, 3, 17);
+    } else if (sk.extra === 'office') {
+      // White shirt V + crisp red tie
+      targetCtx.fillStyle = '#f8fafc';
+      targetCtx.fillRect(-3, -36, 6, 12);
+      targetCtx.fillStyle = '#dc2626';
+      targetCtx.fillRect(-1, -35, 3, 11);
+    } else if (sk.extra === 'barista') {
+      // Suspenders + apron + coffee cup in hand!
+      targetCtx.fillStyle = '#5c3416';
+      targetCtx.fillRect(-7, -36, 3, 17);
+      targetCtx.fillRect(4, -36, 3, 17);
+      targetCtx.fillRect(-8, -26, 16, 10);
+      // Little steaming coffee cup held forward
+      targetCtx.fillStyle = '#fef3c7';
+      targetCtx.fillRect(10, -32, 7, 8);
+      targetCtx.fillStyle = '#78350f';
+      targetCtx.fillRect(11, -31, 5, 3);
+      targetCtx.fillStyle = 'rgba(255,255,255,0.8)';
+      targetCtx.fillRect(12, -37, 2, 4);
+    }
+
+    // Dynamic cape / scarf flutter
+    targetCtx.fillStyle = sk.cape;
+    targetCtx.fillRect(-24, -36 + flutter * 0.5, 16, 6);
+    targetCtx.fillRect(-30, -34 + flutter, 8, 5);
+
+    // Head, Goggles & Helmet
+    targetCtx.fillStyle = sk.skin;
+    targetCtx.fillRect(-7, -48, 14, 12);
+    targetCtx.fillStyle = sk.goggle;
+    targetCtx.fillRect(-1, -45, 10, 5);
+    targetCtx.fillStyle = sk.helmet;
+    targetCtx.fillRect(-9, -53, 18, 6);
+    if (sk.extra === 'worker') {
+      // Hardhat brim
+      targetCtx.fillStyle = '#eab308';
+      targetCtx.fillRect(-11, -48, 22, 3);
+    }
+  }
+
   function renderShop() {
     updateCoinUI();
     skinGrid.innerHTML = '';
@@ -329,16 +386,29 @@
       const card = document.createElement('div');
       card.className = 'skin-card' + (equipped ? ' equipped' : '');
 
-      const btnLabel = equipped ? '장착 중' : owned ? '장착하기' : `${sk.price}C 구매`;
+      const btnLabel = equipped ? '장착 중' : owned ? '장착하기' : `${sk.price}C`;
       const btnCls = equipped ? 'skin-btn equipped' : owned ? 'skin-btn' : 'skin-btn buy';
       const disabledAttr = !owned && profile.coins < sk.price ? 'disabled' : '';
 
       card.innerHTML = `
-        <div class="skin-swatch" style="background:${sk.jacket}; border-bottom:6px solid ${sk.board};">${sk.icon}</div>
+        <div class="skin-swatch"><canvas class="skin-preview-canvas" width="78" height="68"></canvas></div>
         <div class="skin-name">${sk.name}</div>
         <div class="skin-desc">${sk.desc}</div>
         <button class="${btnCls}" type="button" ${disabledAttr}>${btnLabel}</button>
       `;
+
+      // Render crisp live pixel preview of the character
+      const pv = card.querySelector('canvas');
+      if (pv) {
+        const pctx = pv.getContext('2d');
+        pctx.imageSmoothingEnabled = false;
+        pctx.save();
+        pctx.translate(42, 56);
+        pctx.scale(0.92, 0.92);
+        drawSkinCharacter(pctx, sk, 0);
+        pctx.restore();
+      }
+
       const btn = card.querySelector('button');
       btn.addEventListener('click', () => {
         if (owned) {
@@ -396,7 +466,7 @@
 
   let world = null;
   let player = null;
-  let camera = { x: 0, y: 0, shake: 0 };
+  let camera = { x: 0, y: 0, shake: 0, zoom: 1.0 };
   let particles = [];
   let popups = [];
   let snowFlakes = [];
@@ -753,6 +823,9 @@
       ramps: [],
       obstacles: [],
       coins: [],
+      hearts: [],
+      heartTargets: [Math.floor(COURSE_LENGTH[diff] * 0.42), Math.floor(COURSE_LENGTH[diff] * 0.72)],
+      heartSpawned: [false, false],
       icePatches: [],
       bgProps: [] // tree, bgHouse, bear
     };
@@ -789,64 +862,87 @@
       const roll = Math.random();
 
       if (roll < 0.30) {
-        // Tiered jump ramps: normal (1 flip), double (2 flips), rare triple (3 flips!)
+        // Tiered jump ramps: mostly normal (1 flip), some double (2 flips), rare triple (3 flips!)
         const tierRoll = Math.random();
         let tier = 1;
         let rampW = diff === 'easy' ? 136 : 124;
-        let rampH = diff === 'easy' ? 42 : 46;
-        let boost = -620;
-        let speedBoost = 1.05;
-        if (tierRoll > 0.84) {
+        let rampH = diff === 'easy' ? 40 : 44;
+        let boost = -520;
+        let speedBoost = 1.04;
+        if (tierRoll > 0.88) {
           // Rare Super Triple Ramp!
           tier = 3;
           rampW = diff === 'easy' ? 190 : 176;
-          rampH = diff === 'easy' ? 78 : 84;
-          boost = -890;
-          speedBoost = 1.15;
-        } else if (tierRoll > 0.48) {
+          rampH = diff === 'easy' ? 76 : 82;
+          boost = -820;
+          speedBoost = 1.14;
+        } else if (tierRoll > 0.58) {
           // Double Big-Air Ramp!
           tier = 2;
           rampW = diff === 'easy' ? 162 : 150;
-          rampH = diff === 'easy' ? 60 : 66;
-          boost = -760;
-          speedBoost = 1.10;
+          rampH = diff === 'easy' ? 58 : 64;
+          boost = -675;
+          speedBoost = 1.09;
         }
         world.ramps.push({ id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false });
 
-        // Arc of bonus snowflake coins guiding the jump trajectory!
+        // Exact physics-matched coin arc along real launch trajectory!
+        const estVx = BASE_SPEED[diff] * speedBoost * 1.12;
+        const launchX = cursor + rampW;
+        const launchY = getBaseSlopeY(launchX) - rampH;
         const coinCount = tier === 3 ? 6 : tier === 2 ? 5 : 3;
-        const arcSpan = tier === 3 ? 340 : tier === 2 ? 250 : 170;
-        const arcHeight = tier === 3 ? 190 : tier === 2 ? 140 : 95;
+        const totalFlightT = Math.min(1.85, (2 * Math.abs(boost)) / GRAVITY * 0.92);
         for (let i = 0; i < coinCount; i++) {
-          const t = (i + 0.5) / coinCount;
-          const cx = cursor + rampW + t * arcSpan;
-          const cy = getBaseSlopeY(cx) - rampH - Math.sin(t * Math.PI) * arcHeight - 28;
+          const frac = (i + 0.6) / (coinCount + 0.35);
+          const ft = frac * totalFlightT;
+          const cx = launchX + estVx * ft;
+          const cy = launchY + boost * ft + 0.5 * GRAVITY * ft * ft - 20;
           world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
         }
 
-        if (Math.random() < (diff === 'easy' ? 0.46 : 0.68)) {
-          const gapW = (diff === 'easy' ? 115 : 145) + tier * 42 + Math.random() * 40;
-          world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 12, w: gapW, cleared: false });
-          world.nextFeatureX = cursor + rampW + gapW + (diff === 'easy' ? 540 + Math.random() * 200 : 420 + Math.random() * 170) - progressFactor * 80;
+        // Mid/late-course sneaky HEART trap right past ramp lip!
+        // Placed LOW so players who reflexively jump fly right OVER it.
+        for (let hi = 0; hi < world.heartTargets.length; hi++) {
+          if (!world.heartSpawned[hi] && cursor >= world.heartTargets[hi]) {
+            world.heartSpawned[hi] = true;
+            const hx = launchX + 75;
+            const hy = getBaseSlopeY(hx) - 24;
+            world.hearts.push({ id: world.idCounter++, x: hx, y: hy, got: false });
+            break;
+          }
+        }
+
+        if (Math.random() < (diff === 'easy' ? 0.44 : 0.66)) {
+          const gapW = (diff === 'easy' ? 110 : 140) + tier * 38 + Math.random() * 35;
+          const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
+          const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
+          world.gaps.push({ id: world.idCounter++, x: cursor + rampW + 12, w: gapW, type: gType, cleared: false });
+          world.nextFeatureX = cursor + rampW + gapW + (diff === 'easy' ? 560 + Math.random() * 200 : 440 + Math.random() * 170) - progressFactor * 80;
         } else {
-          world.nextFeatureX = cursor + rampW + (diff === 'easy' ? 520 + Math.random() * 200 : 420 + Math.random() * 160) - progressFactor * 70;
+          world.nextFeatureX = cursor + rampW + (diff === 'easy' ? 540 + Math.random() * 200 : 440 + Math.random() * 160) - progressFactor * 70;
         }
       } else if (roll < 0.42) {
         const gapW = diff === 'easy'
           ? 92 + Math.random() * 34
           : 118 + Math.random() * 46;
-        world.gaps.push({ id: world.idCounter++, x: cursor, w: gapW, cleared: false });
+        const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
+        const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
+        world.gaps.push({ id: world.idCounter++, x: cursor, w: gapW, type: gType, cleared: false });
         world.nextFeatureX = cursor + gapW + (diff === 'easy' ? 560 + Math.random() * 210 : 440 + Math.random() * 170) - progressFactor * 80;
       } else {
+        // Varied obstacle roster: rudolph sled, gift stack, snowman, tree, car, rideable house!
         const types = diff === 'easy'
-          ? ['sandbag', 'sandbag', 'snowman', 'snowman', 'house']
-          : ['sandbag', 'snowman', 'snowman', 'house', 'house'];
+          ? ['gift', 'snowman', 'tree', 'rudolph', 'car', 'house']
+          : ['rudolph', 'gift', 'snowman', 'tree', 'car', 'house', 'house'];
         const type = types[Math.floor(Math.random() * types.length)];
-        let w = 44;
-        let h = 38;
-        if (type === 'sandbag') { w = 48; h = 26; }
+        let w = 48;
+        let h = 40;
+        if (type === 'gift') { w = 46; h = 34; }
         if (type === 'snowman') { w = 36; h = 44; }
-        if (type === 'house') { w = 72; h = 54; }
+        if (type === 'tree') { w = 38; h = 56; }
+        if (type === 'rudolph') { w = 78; h = 38; }
+        if (type === 'car') { w = 78; h = 36; }
+        if (type === 'house') { w = 96; h = 62; }
 
         world.obstacles.push({
           id: world.idCounter++,
@@ -886,8 +982,17 @@
     if (world.bgProps.length > 48) world.bgProps = world.bgProps.filter((b) => b.x > pruneX - 180);
   }
 
+  // Smooth undulating rolling-hill slope (steep drops, gentle cruisers, natural jumps!)
   function getBaseSlopeY(x) {
-    return 180 + x * world.slopeRate;
+    return 180 + x * world.slopeRate
+      + Math.sin(x * 0.00145) * 95
+      + Math.sin(x * 0.00055 + 1.3) * 140
+      + Math.cos(x * 0.0029) * 38;
+  }
+
+  function getSlopeAngle(x) {
+    const dx = 8;
+    return Math.atan2(getBaseSlopeY(x + dx) - getBaseSlopeY(x - dx), dx * 2);
   }
 
   function isInGap(x) {
@@ -990,8 +1095,10 @@
     bgmStep = 0;
     startBGM();
 
+    // Also reset camera zoom smoothly on start
+    camera.zoom = 1.0;
     camera.x = player.x - viewW * 0.24;
-    camera.y = player.y - viewH * 0.56;
+    camera.y = player.y - viewH * 0.50;
 
     state = 'playing';
     titleScreen.classList.add('hidden');
@@ -1359,8 +1466,8 @@
       if (feverTrail[i].life <= 0) feverTrail.splice(i, 1);
     }
 
-    // Stream terrain ahead of player
-    streamWorldAhead(player.x + viewW + 1400);
+    // Stream terrain ahead of zoomed-out camera
+    streamWorldAhead(player.x + viewW / Math.max(0.55, camera.zoom) + 1400);
 
     // Distance/time-based riding score (starts tiny, matches obstacle clearing at ~5 min!)
     const speedRatio = Math.max(0.25, player.vx / fullTargetSpeed);
@@ -1373,9 +1480,9 @@
       player.rideScoreTotal += addPts;
     }
 
-    // Ground & Gravity
+    // Ground & Gravity (follows undulating slope angle!)
     const groundY = getGroundY(player.x);
-    const slopeAngle = Math.atan(world.slopeRate);
+    const slopeAngle = getSlopeAngle(player.x);
 
     if (player.onGround) {
       if (groundY === Infinity) {
@@ -1492,7 +1599,7 @@
       }
     }
 
-    // Check obstacles
+    // Check obstacles (houses allow ROOF RIDING from above!)
     for (const obs of world.obstacles) {
       const obsBaseY = getBaseSlopeY(obs.x + obs.w * 0.5);
       const px = player.x;
@@ -1500,9 +1607,33 @@
 
       if (!obs.hit && !obs.cleared) {
         const horizOverlap = px > obs.x - 10 && px < obs.x + obs.w + 10;
-        if (horizOverlap && py > obsBaseY - obs.h + 8) {
+        if (obs.type === 'house' && horizOverlap) {
+          const roofTopY = obsBaseY - obs.h;
+          if (py >= roofTopY - 12 && py <= roofTopY + 18 && player.vy >= -40) {
+            // Landed on top of the cabin roof — slide & launch off like a ramp!
+            obs.cleared = true;
+            player.vy = -590;
+            player.vx *= 1.07;
+            player.onGround = false;
+            player.score += 60;
+            player.bonusScoreTotal += 60;
+            sfxRamp(2);
+            addPopup(player.x, player.y - 54, '지붕 라이딩! +60', '#ffd93d');
+            spawnParticles(player.x, player.y, 12, '#ffd93d', 150);
+            continue;
+          }
+        }
+        if (horizOverlap && py > obsBaseY - obs.h + 10) {
           obs.hit = true;
-          takeDamage(obs.type === 'house' ? '집 충돌!' : obs.type === 'snowman' ? '눈사람 충돌!' : '모래마대!');
+          const names = {
+            house: '집 충돌!',
+            snowman: '눈사람 충돌!',
+            rudolph: '루돌프 썰매!',
+            gift: '선물 꾸러미!',
+            tree: '나무 충돌!',
+            car: '차량 충돌!'
+          };
+          takeDamage(names[obs.type] || '장애물 충돌!');
         } else if (px > obs.x + obs.w + 14) {
           obs.cleared = true;
           if (!player.onGround || py < obsBaseY - 12) {
@@ -1512,6 +1643,26 @@
             sfxBonus();
           }
         }
+      }
+    }
+
+    // Collect sneaky Heart pickups (+1 HP up to MAX_HP)
+    for (const h of world.hearts) {
+      if (h.got) continue;
+      const dx = player.x - h.x;
+      const dy = (player.y - 22) - h.y;
+      if (dx * dx + dy * dy < 36 * 36) {
+        h.got = true;
+        if (player.hp < MAX_HP) {
+          player.hp += 1;
+          addPopup(h.x, h.y - 34, '하트 회복! +1 HP', '#ff595e');
+        } else {
+          player.score += 150;
+          player.bonusScoreTotal += 150;
+          addPopup(h.x, h.y - 34, '풀피 보너스! +150', '#ffd93d');
+        }
+        sfxClear();
+        spawnParticles(h.x, h.y, 14, '#ff595e', 140);
       }
     }
 
@@ -1557,9 +1708,18 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
-    // Smooth camera follow
-    const targetCamX = player.x - viewW * 0.24;
-    const targetCamY = player.y - viewH * 0.52;
+    // Dynamic perspective zoom-out as speed increases OR when high above slope (cliff drops!)
+    const baseAtP = getBaseSlopeY(player.x);
+    const heightAbove = Math.max(0, baseAtP - player.y);
+    const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 360);
+    const airZoom = Math.min(0.28, heightAbove / 900);
+    const targetZoom = Math.max(0.58, Math.min(1.0, 1.0 - speedRatioZoom * 0.28 - airZoom));
+    camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * 3.5);
+
+    // Smooth camera follow (keeps player anchored nicely even when zoomed out!)
+    const lookAhead = 0.24 - (1 - camera.zoom) * 0.12;
+    const targetCamX = player.x - (viewW * lookAhead) / camera.zoom;
+    const targetCamY = player.y - (viewH * 0.50) / camera.zoom;
     camera.x += (targetCamX - camera.x) * Math.min(1, dt * 5.8);
     camera.y += (targetCamY - camera.y) * Math.min(1, dt * 4.5);
 
@@ -1753,9 +1913,9 @@
   }
 
   function drawTerrain(night) {
-    const startX = Math.floor(camera.x - 100);
-    const endX = Math.floor(camera.x + viewW + 140);
-    const slopeAngle = Math.atan(world.slopeRate);
+    const startX = Math.floor(camera.x - 160);
+    const endX = Math.floor(camera.x + viewW / Math.max(0.55, camera.zoom) + 220);
+    const slopeAngle = getSlopeAngle(camera.x + viewW * 0.3);
 
     // Background props rendered softly with atmospheric fade so foreground pops!
     ctx.save();
@@ -1784,44 +1944,101 @@
     if (segStart < endX) segments.push([segStart, endX]);
 
     for (const [x1, x2] of segments) {
-      const y1 = getBaseSlopeY(x1);
-      const y2 = getBaseSlopeY(x2);
+      const step = 28;
+      const pts = [];
+      for (let sx = x1; sx < x2; sx += step) pts.push([sx, getBaseSlopeY(sx)]);
+      pts.push([x2, getBaseSlopeY(x2)]);
 
+      // Deep ground/rock
       ctx.fillStyle = night > 0.5 ? '#1c2a44' : '#2d3f5e';
       ctx.beginPath();
-      ctx.moveTo(x1, y1 + 26);
-      ctx.lineTo(x2, y2 + 26);
-      ctx.lineTo(x2, y2 + 900);
-      ctx.lineTo(x1, y1 + 900);
+      ctx.moveTo(pts[0][0], pts[0][1] + 26);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 26);
+      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 1200);
+      ctx.lineTo(pts[0][0], pts[0][1] + 1200);
       ctx.closePath();
       ctx.fill();
 
+      // Snow top surface
       ctx.fillStyle = night > 0.5 ? '#c4daf0' : '#eef6ff';
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.lineTo(x2, y2 + 26);
-      ctx.lineTo(x1, y1 + 26);
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1] + 26);
       ctx.closePath();
       ctx.fill();
 
+      // Light blue snow shadow band
       ctx.fillStyle = night > 0.5 ? '#8aa8c8' : '#b9d8f2';
       ctx.beginPath();
-      ctx.moveTo(x1, y1 + 18);
-      ctx.lineTo(x2, y2 + 18);
-      ctx.lineTo(x2, y2 + 28);
-      ctx.lineTo(x1, y1 + 28);
+      ctx.moveTo(pts[0][0], pts[0][1] + 18);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 18);
+      for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][1] + 28);
       ctx.closePath();
       ctx.fill();
     }
 
-    // Cliff markers
+    // Gap visuals by type: crevasse, sinkhole, hotspring, icelake
     for (const g of sortedGaps) {
       const ly = getBaseSlopeY(g.x);
+      const ry = getBaseSlopeY(g.x + g.w);
+      const gt = g.type || 'crevasse';
+      if (gt === 'hotspring') {
+        // Steaming warm emerald hot spring!
+        ctx.fillStyle = '#14b8a6';
+        ctx.beginPath();
+        ctx.moveTo(g.x, ly + 8);
+        ctx.lineTo(g.x + g.w, ry + 8);
+        ctx.lineTo(g.x + g.w, ry + 60);
+        ctx.lineTo(g.x, ly + 60);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#99f6e4';
+        ctx.fillRect(g.x + 8, Math.min(ly, ry) + 14, g.w - 16, 6);
+        const steam = (animTick * 28) % 34;
+        ctx.fillStyle = 'rgba(255,255,255,0.48)';
+        for (let sx = g.x + 20; sx < g.x + g.w - 20; sx += 36) {
+          ctx.fillRect(sx, getBaseSlopeY(sx) - steam, 12, 10);
+        }
+      } else if (gt === 'icelake') {
+        // Broken icy lake
+        ctx.fillStyle = '#1d4ed8';
+        ctx.beginPath();
+        ctx.moveTo(g.x, ly + 10);
+        ctx.lineTo(g.x + g.w, ry + 10);
+        ctx.lineTo(g.x + g.w, ry + 70);
+        ctx.lineTo(g.x, ly + 70);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(g.x + 12, ly + 10, 24, 6);
+        ctx.fillRect(g.x + g.w - 38, ry + 10, 22, 6);
+      } else if (gt === 'sinkhole') {
+        // Dark rocky sinkhole
+        ctx.fillStyle = '#292524';
+        ctx.beginPath();
+        ctx.moveTo(g.x, ly + 4);
+        ctx.lineTo(g.x + g.w, ry + 4);
+        ctx.lineTo(g.x + g.w, ry + 260);
+        ctx.lineTo(g.x, ly + 260);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Deep blue ice crevasse
+        ctx.fillStyle = '#0c2d5c';
+        ctx.beginPath();
+        ctx.moveTo(g.x, ly + 4);
+        ctx.lineTo(g.x + g.w, ry + 4);
+        ctx.lineTo(g.x + g.w, ry + 280);
+        ctx.lineTo(g.x, ly + 280);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Warning stake on left edge
       ctx.fillStyle = '#ff595e';
-      ctx.fillRect(g.x - 10, ly - 18, 6, 20);
+      ctx.fillRect(g.x - 10, ly - 22, 6, 24);
       ctx.fillStyle = '#ffd93d';
-      ctx.fillRect(g.x - 12, ly - 24, 10, 8);
+      ctx.fillRect(g.x - 12, ly - 28, 10, 8);
     }
 
     // Ice boost strips right on the slope surface
@@ -1900,44 +2117,90 @@
   function drawObstacle(obs, night) {
     const cx = obs.x + obs.w * 0.5;
     const baseY = getBaseSlopeY(cx);
-    const slopeAngle = Math.atan(world.slopeRate);
+    const slopeAngle = getSlopeAngle(cx);
 
     ctx.save();
-    // Anchor bottom center directly onto the slope and rotate to hug the terrain!
     ctx.translate(cx, baseY + 3);
     ctx.rotate(slopeAngle);
     const ox = -obs.w * 0.5;
 
-    // Ground contact shadow (crisp separation from snow)
+    // Ground contact shadow
     ctx.fillStyle = 'rgba(15, 22, 40, 0.42)';
     ctx.fillRect(ox - 5, -3, obs.w + 10, 7);
 
-    // Bold dark outline color for unmistakable foreground pop
     ctx.strokeStyle = '#111625';
     ctx.lineWidth = 3;
 
-    if (obs.type === 'sandbag') {
-      // High-contrast orange/sand barricade bags + hazard stripe
-      ctx.fillStyle = '#e09b3d';
-      ctx.fillRect(ox, -15, 26, 18);
-      ctx.fillRect(ox + 22, -15, 26, 18);
-      ctx.fillRect(ox + 11, -28, 26, 15);
-      ctx.strokeRect(ox, -15, 26, 18);
-      ctx.strokeRect(ox + 22, -15, 26, 18);
-      ctx.strokeRect(ox + 11, -28, 26, 15);
-      // Hazard stripe highlight on front edge
-      ctx.fillStyle = '#ff595e';
-      ctx.fillRect(ox + 2, -12, 8, 5);
+    if (obs.type === 'gift') {
+      // Stacked colorful gift boxes
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(ox, -20, 26, 22);
+      ctx.strokeRect(ox, -20, 26, 22);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(ox + 22, -18, 24, 20);
+      ctx.strokeRect(ox + 22, -18, 24, 20);
       ctx.fillStyle = '#ffd93d';
-      ctx.fillRect(ox + 14, -24, 20, 4);
+      ctx.fillRect(ox + 11, -20, 5, 22);
+      ctx.fillRect(ox + 32, -18, 5, 20);
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(ox + 12, -34, 22, 16);
+      ctx.strokeRect(ox + 12, -34, 22, 16);
+      ctx.fillStyle = '#ffd93d';
+      ctx.fillRect(ox + 21, -34, 4, 16);
+    } else if (obs.type === 'tree') {
+      // Foreground hazard pine with crisp dark outline + red caution tag
+      ctx.fillStyle = '#5c3a21';
+      ctx.fillRect(-6, -14, 12, 17);
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(-20, -28, 40, 16);
+      ctx.strokeRect(-20, -28, 40, 16);
+      ctx.fillRect(-15, -42, 30, 16);
+      ctx.strokeRect(-15, -42, 30, 16);
+      ctx.fillRect(-9, -56, 18, 16);
+      ctx.strokeRect(-9, -56, 18, 16);
+    } else if (obs.type === 'rudolph') {
+      // Rudolph + sleigh!
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(ox, -22, 36, 18);
+      ctx.strokeRect(ox, -22, 36, 18);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(ox - 2, -6, 42, 4);
+      // Reindeer
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(ox + 44, -22, 24, 14);
+      ctx.strokeRect(ox + 44, -22, 24, 14);
+      ctx.fillRect(ox + 60, -34, 14, 14);
+      ctx.strokeRect(ox + 60, -34, 14, 14);
+      // Bright red Rudolph nose
+      ctx.fillStyle = '#ff2e43';
+      ctx.fillRect(ox + 72, -29, 7, 7);
+      // Antlers
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(ox + 62, -43, 3, 10);
+      ctx.fillRect(ox + 68, -43, 3, 10);
+    } else if (obs.type === 'car') {
+      // Cute 8-bit snow-topped car
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(ox, -22, obs.w, 18);
+      ctx.strokeRect(ox, -22, obs.w, 18);
+      ctx.fillRect(ox + 14, -36, obs.w - 28, 16);
+      ctx.strokeRect(ox + 14, -36, obs.w - 28, 16);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(ox + 20, -33, 16, 10);
+      ctx.fillRect(ox + 42, -33, 16, 10);
+      // Wheels
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(ox + 10, -8, 14, 11);
+      ctx.fillRect(ox + obs.w - 24, -8, 14, 11);
+      // Headlight
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(ox + 2, -17, 6, 6);
     } else if (obs.type === 'snowman') {
-      // Thick outline so white snowman pops loudly off white snow!
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(ox + 4, -22, 28, 24);
       ctx.strokeRect(ox + 4, -22, 28, 24);
       ctx.fillRect(ox + 8, -40, 20, 18);
       ctx.strokeRect(ox + 8, -40, 20, 18);
-      // Vivid red scarf + hat ribbon
       ctx.fillStyle = '#ff2e43';
       ctx.fillRect(ox + 5, -25, 26, 6);
       ctx.fillStyle = '#111111';
@@ -1945,44 +2208,43 @@
       ctx.fillRect(ox + 20, -34, 3, 3);
       ctx.fillStyle = '#ff7b00';
       ctx.fillRect(ox + 16, -31, 10, 4);
-      // Tall dark top hat
       ctx.fillStyle = '#151b2e';
       ctx.fillRect(ox + 5, -45, 26, 5);
       ctx.fillRect(ox + 9, -56, 18, 11);
       ctx.fillStyle = '#ff2e43';
       ctx.fillRect(ox + 9, -48, 18, 3);
     } else {
-      // High-contrast obstacle cabin with bold crimson roof & outline
+      // Rideable obstacle house! (bright flat-ish launchable roof strip)
       ctx.fillStyle = '#9e5420';
       ctx.fillRect(ox, -36, obs.w, 42);
       ctx.strokeRect(ox, -36, obs.w, 42);
       ctx.fillStyle = '#4a2912';
-      ctx.fillRect(ox + 12, -22, 16, 24);
+      ctx.fillRect(ox + 14, -22, 16, 24);
       ctx.fillStyle = night > 0.2 ? '#ffe46b' : '#ffd93d';
-      ctx.fillRect(ox + 40, -26, 18, 16);
+      ctx.fillRect(ox + 48, -26, 22, 16);
       ctx.strokeStyle = '#111625';
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(ox + 40, -26, 18, 16);
-      // Vivid crimson roof with crisp dark border
+      ctx.strokeRect(ox + 48, -26, 22, 16);
+      // Bold crimson roof with rideable cyan edge glow
       ctx.fillStyle = '#e02f36';
       ctx.beginPath();
-      ctx.moveTo(ox - 7, -36);
-      ctx.lineTo(0, -66);
-      ctx.lineTo(obs.w * 0.5 + 7, -36);
+      ctx.moveTo(ox - 8, -36);
+      ctx.lineTo(0, -64);
+      ctx.lineTo(obs.w * 0.5 + 8, -36);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = '#111625';
       ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.fillStyle = '#f4f9ff';
+      // Rideable cyan snow rail across top
+      ctx.strokeStyle = '#5ce1e6';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(ox - 5, -37);
-      ctx.lineTo(0, -64);
-      ctx.lineTo(0, -54);
-      ctx.lineTo(ox + 7, -37);
-      ctx.closePath();
-      ctx.fill();
-      // Small yellow/black warning bumper on front bottom corner
+      ctx.moveTo(ox - 6, -38);
+      ctx.lineTo(0, -65);
+      ctx.lineTo(obs.w * 0.5 + 6, -38);
+      ctx.stroke();
+      // Warning bumper on front wall
       ctx.fillStyle = '#ffd93d';
       ctx.fillRect(ox - 3, -12, 10, 12);
       ctx.fillStyle = '#111625';
@@ -1990,10 +2252,10 @@
       ctx.fillRect(ox - 3, -4, 10, 4);
     }
 
-    // Subtle pulsing "!" warning marker when obstacle is approaching player
+    // Subtle pulsing "!" warning marker when obstacle approaches
     const distToPlayer = obs.x - player.x;
-    if (!obs.hit && distToPlayer > -10 && distToPlayer < 420) {
-      const topY = obs.type === 'house' ? -82 : obs.type === 'snowman' ? -72 : -46;
+    if (!obs.hit && distToPlayer > -10 && distToPlayer < 460) {
+      const topY = obs.type === 'house' ? -84 : obs.type === 'snowman' ? -72 : -58;
       const bounce = Math.sin(animTick * 12) * 3;
       ctx.fillStyle = '#ff2e43';
       ctx.fillRect(-9, topY - 14 + bounce, 18, 18);
@@ -2010,7 +2272,7 @@
 
   function drawCoins() {
     for (const c of world.coins) {
-      if (c.got || c.x < camera.x - 40 || c.x > camera.x + viewW + 40) continue;
+      if (c.got || c.x < camera.x - 160 || c.x > camera.x + viewW / camera.zoom + 160) continue;
       const bob = Math.sin(animTick * 6 + c.id) * 4;
       const cy = c.y + bob;
       ctx.fillStyle = '#ffd93d';
@@ -2020,6 +2282,19 @@
       ctx.strokeRect(c.x - 8, cy - 8, 16, 16);
       ctx.fillStyle = '#fff5c2';
       ctx.fillRect(c.x - 3, cy - 5, 6, 10);
+    }
+    // Draw sneaky Heart pickups (+1 HP)
+    for (const h of world.hearts) {
+      if (h.got || h.x < camera.x - 160 || h.x > camera.x + viewW / camera.zoom + 160) continue;
+      const bob = Math.sin(animTick * 5 + h.id) * 4;
+      const hy = h.y + bob;
+      ctx.fillStyle = '#ff2e43';
+      ctx.fillRect(h.x - 10, hy - 8, 9, 9);
+      ctx.fillRect(h.x + 1, hy - 8, 9, 9);
+      ctx.fillRect(h.x - 8, hy, 16, 7);
+      ctx.fillRect(h.x - 4, hy + 7, 8, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(h.x - 7, hy - 6, 3, 3);
     }
   }
 
@@ -2041,42 +2316,8 @@
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
-
-    // Snowboard (curved nose & tail + bindings)
-    ctx.fillStyle = sk.board;
-    ctx.fillRect(-22, -6, 44, 6);
-    ctx.fillStyle = sk.tip;
-    ctx.fillRect(18, -10, 6, 6);
-    ctx.fillRect(-24, -10, 5, 5);
-    ctx.fillStyle = '#222';
-    ctx.fillRect(-10, -8, 6, 3);
-    ctx.fillRect(4, -8, 6, 3);
-
-    // Wide snowboard stance legs
-    ctx.fillStyle = sk.pants;
-    ctx.fillRect(-9, -20, 6, 12);
-    ctx.fillRect(4, -20, 6, 12);
-
-    // Jacket
-    ctx.fillStyle = sk.jacket;
-    ctx.fillRect(-10, -36, 20, 17);
-    ctx.fillStyle = sk.stripe;
-    ctx.fillRect(-10, -28, 20, 3);
-
-    // Dynamic cape / scarf flutter
     const flutter = Math.sin(animTick * 18) * 3;
-    ctx.fillStyle = sk.cape;
-    ctx.fillRect(-24, -36 + flutter * 0.5, 16, 6);
-    ctx.fillRect(-30, -34 + flutter, 8, 5);
-
-    // Head, Goggles & Helmet
-    ctx.fillStyle = sk.skin;
-    ctx.fillRect(-7, -48, 14, 12);
-    ctx.fillStyle = sk.goggle;
-    ctx.fillRect(-1, -45, 10, 5);
-    ctx.fillStyle = sk.helmet;
-    ctx.fillRect(-9, -53, 18, 6);
-
+    drawSkinCharacter(ctx, sk, flutter);
     ctx.restore();
   }
 
@@ -2090,13 +2331,14 @@
       const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
 
       ctx.save();
+      ctx.scale(camera.zoom, camera.zoom);
       ctx.translate(-Math.floor(camera.x + shakeX), -Math.floor(camera.y + shakeY));
 
       drawTerrain(night);
       drawCoins();
 
       for (const obs of world.obstacles) {
-        if (obs.x + obs.w < camera.x - 100 || obs.x > camera.x + viewW + 100) continue;
+        if (obs.x + obs.w < camera.x - 160 || obs.x > camera.x + viewW / camera.zoom + 180) continue;
         drawObstacle(obs, night);
       }
 
