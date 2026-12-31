@@ -1586,6 +1586,28 @@ select {
   padding: 20px;
 }
 
+/* Non-blocking live slow-motion tip mode (player jumps directly without clicking confirm!) */
+.tut-overlay.nonblocking {
+  pointer-events: none;
+  background: rgba(6, 10, 22, 0.22);
+  align-items: flex-start;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 135px);
+}
+
+.tut-overlay.nonblocking .tut-card {
+  transform: none;
+  pointer-events: none;
+  padding: 10px 12px;
+}
+
+.tut-overlay.nonblocking .tut-skip-btn {
+  pointer-events: auto;
+}
+
+.tut-overlay.nonblocking .tut-next-btn {
+  display: none;
+}
+
 .tut-spot {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
