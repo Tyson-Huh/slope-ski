@@ -807,7 +807,9 @@
   let testMode = false;
   let testInvuln = true;
   let tutActive = false;
-  let tutFlags = { introDone: false, rampShown: false, obsShown: false, gapShown: false };
+  let tutAwaitJump = false;
+  let tutOnJump = null;
+  let tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false };
   const TUT_STORAGE_KEY = 'slope_ski_tutorial_done';
   let burnBorderEl = document.getElementById('burn-border');
   let ghostData = null; // { name, x, yOff, angle, hit, score, skinId, replay: [...] }
@@ -1597,7 +1599,7 @@
       diff,
       slopeRate: diff === 'easy' ? 0.21 : 0.25,
       finishX: COURSE_LENGTH[diff],
-      nextFeatureX: 4300,
+      nextFeatureX: 5400,
       nextBgX: -220,
       idCounter: 1,
       gaps: [],
@@ -1614,48 +1616,49 @@
       bgProps: [] // tree, bgHouse, bear
     };
 
-    // Handcrafted fun opening 12-15s so first-time players immediately feel jump flow & rewards!
+    // Identical handcrafted teaching course for BOTH Easy & Normal:
+    // 1) Sample obstacle -> 2) 1x ramp -> 3) 2x ramp -> 4) Sinkhole -> 5) Giant cliff!
     const startSpd = BASE_SPEED[diff];
-    const r1 = { id: world.idCounter++, x: 520, w: 140, h: 42, tier: 1, boost: -520, speedBoost: 1.05, used: false };
-    world.ramps.push(r1);
-    placeRampCoinArc(r1, r1.x + r1.w, getBaseSlopeY(r1.x + r1.w) - r1.h, startSpd * r1.speedBoost, r1.boost * getMapJumpScale());
-
-    const r2 = { id: world.idCounter++, x: 1320, w: 164, h: 58, tier: 2, boost: -665, speedBoost: 1.08, used: false };
-    world.ramps.push(r2);
-    placeRampCoinArc(r2, r2.x + r2.w, getBaseSlopeY(r2.x + r2.w) - r2.h, startSpd * 1.04 * r2.speedBoost, r2.boost * getMapJumpScale());
-
-    // Friendly first jump obstacle with wide open runway before & after
     world.obstacles.push({
       id: world.idCounter++,
       type: 'gift',
-      x: 2320,
+      x: 640,
       w: 38,
       h: 34,
       hit: false,
       cleared: false
     });
 
-    // Early Ice Shield (teaches power-ups & gives a forgiving safety net in the intro!)
+    const r1 = { id: world.idCounter++, x: 1320, w: 140, h: 42, tier: 1, boost: -520, speedBoost: 1.05, used: false };
+    world.ramps.push(r1);
+    placeRampCoinArc(r1, r1.x + r1.w, getBaseSlopeY(r1.x + r1.w) - r1.h, startSpd * r1.speedBoost, r1.boost * getMapJumpScale());
+
+    const r2 = { id: world.idCounter++, x: 2220, w: 164, h: 58, tier: 2, boost: -665, speedBoost: 1.08, used: false };
+    world.ramps.push(r2);
+    placeRampCoinArc(r2, r2.x + r2.w, getBaseSlopeY(r2.x + r2.w) - r2.h, startSpd * 1.04 * r2.speedBoost, r2.boost * getMapJumpScale());
+
+    world.gaps.push({
+      id: world.idCounter++,
+      x: 3260,
+      w: 135,
+      type: 'sinkhole',
+      cleared: false
+    });
+
+    // Giant cliff teaching drop
+    world.drops.push({ startX: 4220, amount: 460 });
+    world.dropOffset += 460;
+
+    // Friendly early Ice Shield after cliff landing
     world.powerups.push({
       id: world.idCounter++,
       type: 'ice_potion',
-      x: 2950,
-      y: getBaseSlopeY(2950) - 34,
+      x: 5050,
+      y: getBaseSlopeY(5050) - 34,
       got: false
     });
 
-    // Easy mode bonus: early Rainbow Rush taste!
-    if (diff === 'easy') {
-      world.powerups.push({
-        id: world.idCounter++,
-        type: 'rainbow',
-        x: 3560,
-        y: getBaseSlopeY(3560) - 36,
-        got: false
-      });
-    }
-
-    streamWorldAhead(5200);
+    streamWorldAhead(6200);
   }
 
   function isOverCliffDrop(x) {
@@ -2110,39 +2113,73 @@
 
     // First-time interactive tutorial (center jump -> left backflip -> right frontflip)
     if (!testMode && localStorage.getItem(TUT_STORAGE_KEY) !== '1') {
-      tutFlags = { introDone: false, rampShown: false, obsShown: false, gapShown: false };
+      tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false };
       startTutorialIntro();
     } else {
-      tutFlags = { introDone: true, rampShown: true, obsShown: true, gapShown: true };
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
     }
   }
 
-  function showTutorialStep(badge, title, desc, spot, onNext) {
+  function worldToScreen(wx, wy) {
+    return {
+      x: (wx - camera.x) * camera.zoom,
+      y: (wy - camera.y) * camera.zoom
+    };
+  }
+
+  function showTutorialStep(badge, title, desc, spot, onNext, circleTarget, requireJump) {
     const ov = document.getElementById('tutorial-overlay');
     if (!ov) { if (onNext) onNext(); return; }
     tutActive = true;
     paused = true;
+    tutAwaitJump = !!requireJump;
+    tutOnJump = requireJump ? onNext : null;
     document.getElementById('tut-badge').textContent = badge;
     document.getElementById('tut-title').textContent = title;
     document.getElementById('tut-desc').textContent = desc;
     document.getElementById('tut-spot-left').classList.toggle('hidden', spot !== 'left');
     document.getElementById('tut-spot-center').classList.toggle('hidden', spot !== 'center');
     document.getElementById('tut-spot-right').classList.toggle('hidden', spot !== 'right');
-    ov.classList.remove('hidden');
+
+    const circleEl = document.getElementById('tut-circle');
+    if (circleEl) {
+      if (circleTarget) {
+        const sp = worldToScreen(circleTarget.x, circleTarget.y);
+        const size = Math.max(78, Math.min(180, (circleTarget.r || 60) * 2 * camera.zoom));
+        circleEl.style.left = `${Math.max(size / 2 + 8, Math.min(viewW - size / 2 - 8, sp.x))}px`;
+        circleEl.style.top = `${Math.max(size / 2 + 8, Math.min(viewH - size / 2 - 8, sp.y))}px`;
+        circleEl.style.width = `${size}px`;
+        circleEl.style.height = `${size}px`;
+        circleEl.classList.remove('hidden');
+      } else {
+        circleEl.classList.add('hidden');
+      }
+    }
 
     const btnNext = document.getElementById('btn-tut-next');
     const btnSkip = document.getElementById('btn-tut-skip');
-    btnNext.onclick = () => {
+    btnNext.textContent = requireJump ? '점프하기!' : '확인 / 계속';
+    ov.classList.remove('hidden');
+
+    const finishStep = (doJump) => {
       ov.classList.add('hidden');
+      if (circleEl) circleEl.classList.add('hidden');
       tutActive = false;
+      tutAwaitJump = false;
+      tutOnJump = null;
       paused = false;
+      if (doJump) triggerJump();
       if (onNext) onNext();
     };
+    btnNext.onclick = () => finishStep(!!requireJump);
     btnSkip.onclick = () => {
       ov.classList.add('hidden');
+      if (circleEl) circleEl.classList.add('hidden');
       tutActive = false;
+      tutAwaitJump = false;
+      tutOnJump = null;
       paused = false;
-      tutFlags = { introDone: true, rampShown: true, obsShown: true, gapShown: true };
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
       localStorage.setItem(TUT_STORAGE_KEY, '1');
     };
   }
@@ -3491,40 +3528,91 @@
       haptic([40, 30, 60, 30, 100]);
       addPopup(player.x, player.y - 68, '🏁 GOAL!! 완주!!', '#ffd93d');
     }
-    // Contextual first-time tutorial pauses for ramp, obstacle, and gap/sinkhole
+    // Contextual first-time tutorial pauses with world-space circle spotlights!
     if (!tutActive && tutFlags.introDone && !testMode) {
-      if (!tutFlags.rampShown) {
-        const nr = world.ramps.find((r) => r.x > player.x - 10 && r.x - player.x < 130);
-        if (nr) {
-          tutFlags.rampShown = true;
-          showTutorialStep(
-            '실전 팁 · 점프대',
-            '타이밍 맞춰 점프!',
-            '점프대예요! 자동 점프가 아니니 끝에서 타이밍 맞춰 점프해야 코인을 먹고 플립으로 추가 점수를 얻을 수 있어요!',
-            'center'
-          );
-        }
-      } else if (!tutFlags.obsShown) {
-        const no = world.obstacles.find((o) => o.x > player.x && o.x - player.x < 170);
+      if (!tutFlags.obsShown) {
+        const no = world.obstacles.find((o) => o.x > player.x && o.x - player.x < 175);
         if (no) {
           tutFlags.obsShown = true;
           showTutorialStep(
-            '실전 팁 · 장애물',
-            '장애물은 점프로 넘으세요!',
-            '원코인 모드라 한 번 부딪히면 끝이에요! 타이밍 맞춰 점프해서 넘고, 아슬아슬하게 넘으면 +80점!',
-            'center'
+            '실전 1/6 · 장애물',
+            '타이밍 맞춰 점프!',
+            '장애물이에요! 점프 버튼을 눌러 뛰어넘으세요. 원코인이라 박으면 바로 게임이 끝납니다!',
+            null,
+            null,
+            { x: no.x + no.w * 0.5, y: getBaseSlopeY(no.x + no.w * 0.5) - no.h * 0.5, r: 58 },
+            true
+          );
+        }
+      } else if (!tutFlags.r1Shown) {
+        const nr1 = world.ramps.find((r) => r.tier === 1 && r.x > player.x - 40 && r.x - player.x < 130);
+        if (nr1) {
+          tutFlags.r1Shown = true;
+          showTutorialStep(
+            '실전 2/6 · 1배 경사대',
+            '경사대 점프!',
+            '자동 점프가 아니에요! 경사대 끝에서 타이밍 맞춰 점프하면 코인과 추가 점수를 얻습니다.',
+            null,
+            null,
+            { x: nr1.x + nr1.w * 0.6, y: getBaseSlopeY(nr1.x + nr1.w * 0.6) - nr1.h * 0.5, r: 78 },
+            true
+          );
+        }
+      } else if (!tutFlags.r2Shown) {
+        const nr2 = world.ramps.find((r) => r.tier === 2 && r.x > player.x - 40 && r.x - player.x < 130);
+        if (nr2) {
+          tutFlags.r2Shown = true;
+          showTutorialStep(
+            '실전 3/6 · 2배 경사대',
+            '이건 2배 경사대예요!',
+            '훨씬 높게 뛰어오릅니다! 공중에서 좌/우를 꾹 눌러 2바퀴 플립에 도전해 보세요!',
+            null,
+            null,
+            { x: nr2.x + nr2.w * 0.6, y: getBaseSlopeY(nr2.x + nr2.w * 0.6) - nr2.h * 0.5, r: 92 },
+            true
           );
         }
       } else if (!tutFlags.gapShown) {
-        const ng = world.gaps.find((g) => g.x > player.x && g.x - player.x < 190);
+        const ng = world.gaps.find((g) => g.x > player.x && g.x - player.x < 185);
         if (ng) {
           tutFlags.gapShown = true;
+          showTutorialStep(
+            '실전 4/6 · 싱크홀 / 구멍',
+            '입구에서 점프!',
+            '싱크홀·얼음 호수·크레바스에 빠지면 바로 종료됩니다. 미리 점프해서 넘어가세요!',
+            null,
+            null,
+            { x: ng.x + ng.w * 0.5, y: getBaseSlopeY(ng.x + ng.w * 0.5) + 12, r: 88 },
+            true
+          );
+        }
+      } else if (!tutFlags.cliffShown && world.drops) {
+        const nd = world.drops.find((d) => d.startX > player.x && d.startX - player.x < 170);
+        if (nd) {
+          tutFlags.cliffShown = true;
+          showTutorialStep(
+            '실전 5/6 · 거대 절벽',
+            '거대 절벽 도약!',
+            '떨어지는 시간이 길어 여러 번 회전할 수 있어요! 끝에서 점프해 멋지게 도약해 보세요!',
+            null,
+            null,
+            { x: nd.startX, y: getBaseSlopeY(nd.startX - 4), r: 76 },
+            true
+          );
+        }
+      } else if (tutFlags.cliffShown && !tutFlags.landShown && !player.onGround && player.vy > 120) {
+        const hBelow = getBaseSlopeY(player.x) - player.y;
+        if (hBelow > 30 && hBelow < 220) {
+          tutFlags.landShown = true;
           localStorage.setItem(TUT_STORAGE_KEY, '1');
           showTutorialStep(
-            '실전 팁 · 싱크홀 / 구멍',
-            '구멍은 미리 점프!',
-            '싱크홀·얼음 호수·크레바스에 빠지면 바로 종료됩니다. 입구 직전에 점프해서 뛰어넘으세요!',
-            'center'
+            '실전 6/6 · 착지 주의!',
+            '좌우로 보드 각도 맞추기!',
+            '착지 직전이에요! 좌/우를 눌러 보드가 지면과 평행하게 닿아야 합니다. 거꾸로 뒤집혀 착지하거나 장애물에 충돌하면 게임이 끝나요!',
+            null,
+            null,
+            { x: player.x, y: player.y - 20, r: 68 },
+            false
           );
         }
       }
