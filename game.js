@@ -1585,7 +1585,7 @@
       diff,
       slopeRate: diff === 'easy' ? 0.21 : 0.25,
       finishX: COURSE_LENGTH[diff],
-      nextFeatureX: 860,
+      nextFeatureX: 4300,
       nextBgX: -220,
       idCounter: 1,
       gaps: [],
@@ -1601,7 +1601,49 @@
       icePatches: [],
       bgProps: [] // tree, bgHouse, bear
     };
-    streamWorldAhead(2400);
+
+    // Handcrafted fun opening 12-15s so first-time players immediately feel jump flow & rewards!
+    const startSpd = BASE_SPEED[diff];
+    const r1 = { id: world.idCounter++, x: 520, w: 140, h: 42, tier: 1, boost: -520, speedBoost: 1.05, used: false };
+    world.ramps.push(r1);
+    placeRampCoinArc(r1, r1.x + r1.w, getBaseSlopeY(r1.x + r1.w) - r1.h, startSpd * r1.speedBoost, r1.boost * getMapJumpScale());
+
+    const r2 = { id: world.idCounter++, x: 1320, w: 164, h: 58, tier: 2, boost: -665, speedBoost: 1.08, used: false };
+    world.ramps.push(r2);
+    placeRampCoinArc(r2, r2.x + r2.w, getBaseSlopeY(r2.x + r2.w) - r2.h, startSpd * 1.04 * r2.speedBoost, r2.boost * getMapJumpScale());
+
+    // Friendly first jump obstacle with wide open runway before & after
+    world.obstacles.push({
+      id: world.idCounter++,
+      type: 'gift',
+      x: 2320,
+      w: 38,
+      h: 34,
+      hit: false,
+      cleared: false
+    });
+
+    // Early Ice Shield (teaches power-ups & gives a forgiving safety net in the intro!)
+    world.powerups.push({
+      id: world.idCounter++,
+      type: 'ice_potion',
+      x: 2950,
+      y: getBaseSlopeY(2950) - 34,
+      got: false
+    });
+
+    // Easy mode bonus: early Rainbow Rush taste!
+    if (diff === 'easy') {
+      world.powerups.push({
+        id: world.idCounter++,
+        type: 'rainbow',
+        x: 3560,
+        y: getBaseSlopeY(3560) - 36,
+        got: false
+      });
+    }
+
+    streamWorldAhead(5200);
   }
 
   function isOverCliffDrop(x) {
@@ -2069,6 +2111,26 @@
     const pct = Math.min(100, (player.x / world.finishX) * 100);
     resultMeta.textContent = `주행 시간 ${formatTime(elapsedTime)} · 최고 ${maxSpeedKmh} km/h · 진행 ${pct.toFixed(2)}%`;
 
+    // Personal best chase feedback ("내 최고기록까지 ○○점!" / "신기록 달성!")
+    const pbKey = `slope_ski_pb_${difficulty}`;
+    const prevPb = Number(localStorage.getItem(pbKey) || 0) || 0;
+    const pbBanner = document.getElementById('result-pb-banner');
+    if (pbBanner) {
+      if (player.score > prevPb) {
+        localStorage.setItem(pbKey, String(player.score));
+        pbBanner.textContent = prevPb > 0
+          ? `🔥 개인 신기록! (+${player.score - prevPb}점 경신)`
+          : `✨ 첫 기록 달성! ${player.score}점`;
+        pbBanner.className = 'result-pb-banner new-best';
+      } else {
+        const diffToPb = prevPb - player.score;
+        pbBanner.textContent = diffToPb <= 150
+          ? `아깝다! 내 최고기록(${prevPb}점)까지 단 ${diffToPb}점!`
+          : `내 최고기록(${prevPb}점)까지 ${diffToPb}점`;
+        pbBanner.className = 'result-pb-banner';
+      }
+    }
+
     finalScoreEl.textContent = String(player.score);
     finalRideEl.textContent = String(player.rideScoreTotal);
     finalFlipEl.textContent = String(player.flipScoreTotal);
@@ -2371,7 +2433,17 @@
   window.addEventListener('pointercancel', releasePointer);
 
   window.addEventListener('keydown', (e) => {
-    if (state !== 'playing' || e.repeat) return;
+    if (e.repeat) return;
+    if (state === 'gameover') {
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        startGame(difficulty);
+      }
+      return;
+    }
+    if (state !== 'playing') return;
     if (e.code === 'Escape' || e.code === 'KeyP') {
       setPaused(!paused);
       return;
@@ -2518,6 +2590,8 @@
       resultBadge.textContent = 'RANKING & TALK';
       resultBadge.className = 'result-badge';
       resultTitle.textContent = '랭킹 / 커뮤니티';
+      const pbBanner = document.getElementById('result-pb-banner');
+      if (pbBanner) pbBanner.classList.add('hidden');
       const statsEl = gameoverScreen.querySelector('.result-stats');
       if (statsEl) statsEl.classList.add('hidden');
       if (scoreForm) scoreForm.classList.add('hidden');
@@ -3026,6 +3100,12 @@
             continue;
           }
         }
+        if (obs.type !== 'house' && horizOverlap && !player.onGround) {
+          const clearance = (obsBaseY - obs.h) - py;
+          if (clearance >= -6 && (obs.minClearance === undefined || clearance < obs.minClearance)) {
+            obs.minClearance = clearance;
+          }
+        }
         if (horizOverlap && py > obsBaseY - obs.h + 16) {
           obs.hit = true;
           const names = {
@@ -3040,9 +3120,18 @@
         } else if (px > obs.x + obs.w + 14) {
           obs.cleared = true;
           if (!player.onGround || py < obsBaseY - 12) {
-            player.score += 50;
-            player.bonusScoreTotal += 50;
-            addPopup(player.x, player.y - 46, '장애물 점프! +50', '#5ce1e6');
+            const isNearMiss = obs.minClearance !== undefined && obs.minClearance <= 48;
+            const bonus = isNearMiss ? 80 : 50;
+            player.score += bonus;
+            player.bonusScoreTotal += bonus;
+            if (isNearMiss) {
+              addPopup(player.x, player.y - 52, '아슬아슬! +80', '#ffd93d');
+              spawnParticles(player.x, player.y - 12, 12, '#ffd93d', 150);
+              haptic([18]);
+              sfxCoin();
+            } else {
+              addPopup(player.x, player.y - 46, '장애물 점프! +50', '#5ce1e6');
+            }
             sfxBonus();
           }
         }
