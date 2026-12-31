@@ -798,6 +798,9 @@
   }
 
   let ghostEnabled = localStorage.getItem('slope_ski_ghost') !== '0';
+  let finishSeq = null; // { timer, fireworkCooldown } for goal slow-mo + zoom + fireworks!
+  let camFocusYSmooth = null;
+  let burnBorderEl = document.getElementById('burn-border');
   let ghostData = null; // { name, x, yOff, angle, hit, score, skinId, replay: [...] }
   let ghostFrames = []; // recorded [t_ms, x, dy, angle_cdeg, hit]
   let ghostRecordTimer = 0;
@@ -1986,6 +1989,12 @@
     camera.x = -120;
     camera.y = 0;
     camera.shake = 0;
+    finishSeq = null;
+    camFocusYSmooth = null;
+    if (burnBorderEl) {
+      burnBorderEl.style.opacity = '0';
+      burnBorderEl.classList.remove('hot', 'blazing');
+    }
 
     initWorld(diff);
 
@@ -2838,7 +2847,7 @@
       ]);
     }
 
-    // Update #1 Ghost Rider (real replay if recorded, else pace simulation!)
+    // Update #1 Ghost Rider (stays close as a thrilling rival — never disappears far off-screen!)
     if (ghostData) {
       if (ghostData.replay && ghostData.replay.length >= 2) {
         const nowMs = elapsedTime * 1000;
@@ -2849,19 +2858,20 @@
         const f1 = r[idx + 1];
         const span = Math.max(1, f1[0] - f0[0]);
         const t = Math.max(0, Math.min(1, (nowMs - f0[0]) / span));
-        ghostData.x = f0[1] + (f1[1] - f0[1]) * t;
+        const rawX = f0[1] + (f1[1] - f0[1]) * t;
+        // Keep the ghost's exact jump/flip choreography while clamping horizontal drift close to player
+        const targetX = Math.max(player.x - 140, Math.min(player.x + 220, rawX));
+        ghostData.x += (targetX - ghostData.x) * (1 - Math.exp(-5.0 * dt));
         ghostData.dy = f0[2] + (f1[2] - f0[2]) * t;
         ghostData.angle = (f0[3] + (f1[3] - f0[3]) * t) / 100;
         ghostData.hit = f0[4] === 1;
       } else {
-        // Legacy record without recorded replay: match player's difficulty speed curve with gentle competitive pacing
-        // so a clean run stays neck-and-neck instead of drifting endlessly off-screen!
-        const baseGhostSpd = BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime);
-        const targetLeadX = player.x + 110;
-        const gapToTarget = targetLeadX - ghostData.x;
-        const paceAdj = Math.max(-baseGhostSpd * 0.08, Math.min(baseGhostSpd * 0.06, gapToTarget * 0.32));
-        ghostData.x += (baseGhostSpd + paceAdj) * dt;
-        const ghostSpeed = baseGhostSpd;
+        // Paced #1 rival ghost: smoothly tracks beside/just ahead of player so clean riding stays neck-and-neck!
+        const targetLeadX = player.x + 92;
+        const gap = targetLeadX - ghostData.x;
+        const desiredVx = Math.max(player.vx * 0.85, Math.min(player.vx * 1.12, player.vx + gap * 1.35));
+        ghostData.x += desiredVx * dt;
+        const ghostSpeed = Math.max(160, desiredVx);
         const gx = ghostData.x;
         let gDy = 0;
         let gAngle = getSlopeAngle(gx);
@@ -3209,39 +3219,59 @@
       if (pop.life <= 0) popups.splice(i, 1);
     }
 
-    // Dynamic wide-angle perspective zoom-out with buttery exponential smoothing!
-    // No abrupt snaps on jump ramps or cliff drops (continuous smoothstep focusY blend).
+    // Two-stage ultra-smooth camera & perspective zoom (silky glide on slopes, ramps & cliffs!)
     const baseAtP = getBaseSlopeY(player.x);
     const heightAbove = Math.max(0, baseAtP - player.y);
     const defaultZoom = getBaseZoom();
     const speedRatioZoom = Math.max(0, (player.vx - BASE_SPEED.easy) / 480);
-    // Smooth ramp/cliff zoom-out curve
     const airRatio = Math.min(1, heightAbove / 980);
     const airSmooth = airRatio * airRatio * (3 - 2 * airRatio);
     const airZoom = airSmooth * 0.44;
-    const targetZoom = Math.max(0.32, Math.min(defaultZoom, defaultZoom - speedRatioZoom * 0.14 - airZoom));
-    const zoomK = targetZoom < camera.zoom ? 2.8 : 1.75;
-    const zoomAlpha = 1 - Math.exp(-zoomK * dt);
-    camera.zoom += (targetZoom - camera.zoom) * zoomAlpha;
+    let targetZoom = Math.max(0.32, Math.min(defaultZoom, defaultZoom - speedRatioZoom * 0.14 - airZoom));
 
-    // Keep player on the left (16-18% across screen) so upcoming slope is wide open
-    const lookAhead = viewW < 640 ? 0.16 : 0.18;
-    // Continuous smoothstep blend between player.y and ground midpoint (zero jump at 200px!)
+    // Dramatic zoom-in right on the rider during the GOAL slow-motion finish!
+    if (finishSeq) {
+      targetZoom = Math.max(1.12, defaultZoom * 1.48);
+    }
+
+    const zoomK = finishSeq ? 2.2 : (targetZoom < camera.zoom ? 2.1 : 1.4);
+    camera.zoom += (targetZoom - camera.zoom) * (1 - Math.exp(-zoomK * dt));
+
+    const lookAhead = finishSeq ? 0.42 : (viewW < 640 ? 0.16 : 0.18);
     const fRatio = Math.min(1, Math.max(0, (heightAbove - 60) / 420));
     const fSmooth = fRatio * fRatio * (3 - 2 * fRatio);
-    const focusY = player.y + (baseAtP - player.y) * (0.44 * fSmooth);
-    const playerYFrac = viewH < 480 ? 0.52 : 0.48;
+    const rawFocusY = player.y + (baseAtP - player.y) * (0.44 * fSmooth);
+    if (camFocusYSmooth === null) camFocusYSmooth = rawFocusY;
+    camFocusYSmooth += (rawFocusY - camFocusYSmooth) * (1 - Math.exp(-6.5 * dt));
+
+    const playerYFrac = finishSeq ? 0.54 : (viewH < 480 ? 0.52 : 0.48);
     const targetCamX = player.x - (viewW * lookAhead) / camera.zoom;
-    const targetCamY = focusY - (viewH * playerYFrac) / camera.zoom;
-    const camXAlpha = 1 - Math.exp(-7.5 * dt);
-    const camYAlpha = 1 - Math.exp(-5.0 * dt);
-    camera.x += (targetCamX - camera.x) * camXAlpha;
-    camera.y += (targetCamY - camera.y) * camYAlpha;
+    const targetCamY = camFocusYSmooth - (viewH * playerYFrac) / camera.zoom;
+    camera.x += (targetCamX - camera.x) * (1 - Math.exp(-5.8 * dt));
+    camera.y += (targetCamY - camera.y) * (1 - Math.exp(-4.2 * dt));
+
+    // Burning fire border intensity as player approaches / beats #1 high score!
+    if (burnBorderEl) {
+      if (bestScore > 0 && player && player.score >= bestScore * 0.70) {
+        const ratio = player.score / bestScore;
+        const opacity = Math.min(1, Math.max(0.18, (ratio - 0.68) / 0.32));
+        burnBorderEl.style.opacity = opacity.toFixed(2);
+        burnBorderEl.classList.toggle('blazing', ratio >= 1.0);
+        burnBorderEl.classList.toggle('hot', ratio < 1.0);
+      } else {
+        burnBorderEl.style.opacity = '0';
+        burnBorderEl.classList.remove('hot', 'blazing');
+      }
+    }
 
     updateHUD();
 
-    if (player.x >= world.finishX) {
-      endGame(true);
+    // Start dramatic GOAL slow-motion + zoom + fireworks sequence!
+    if (!finishSeq && player.x >= world.finishX) {
+      finishSeq = { timer: 0, fireworkCooldown: 0 };
+      sfxClear();
+      haptic([40, 30, 60, 30, 100]);
+      addPopup(player.x, player.y - 68, '🏁 GOAL!! 완주!!', '#ffd93d');
     }
   }
 
@@ -4103,14 +4133,72 @@
         ctx.stroke();
       }
     }
+    // Dramatic GOAL celebration banner during slow-motion finish
+    if (finishSeq) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.font = 'bold 42px Galmuri11, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('GOAL!!', viewW / 2 + 4, viewH * 0.32 + 4);
+      ctx.fillStyle = '#ffd93d';
+      ctx.fillText('GOAL!!', viewW / 2, viewH * 0.32);
+      ctx.font = 'bold 18px Galmuri11, monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('완주 축하합니다!', viewW / 2, viewH * 0.32 + 34);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+  }
+
+  function spawnFinishFirework(side) {
+    if (!player) return;
+    const colors = ['#ffd93d', '#ff595e', '#5ce1e6', '#6bcb77', '#ff6bff', '#ffffff'];
+    const fx = player.x + side * (110 + Math.random() * 140);
+    const fy = player.y - (80 + Math.random() * 140);
+    const col = colors[Math.floor(Math.random() * colors.length)];
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + Math.random() * 0.2;
+      const sp = 110 + Math.random() * 170;
+      particles.push({
+        x: fx,
+        y: fy,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 40,
+        size: 5,
+        color: i % 3 === 0 ? '#ffffff' : col,
+        life: 0.95 + Math.random() * 0.45
+      });
+    }
   }
 
   function loop(ts) {
     if (!lastTime) lastTime = ts;
-    const dt = Math.min(0.05, (ts - lastTime) / 1000);
+    const rawDt = Math.min(0.033, Math.max(0.001, (ts - lastTime) / 1000));
     lastTime = ts;
 
-    update(dt);
+    if (finishSeq && state === 'playing' && !paused) {
+      finishSeq.timer += rawDt;
+      finishSeq.fireworkCooldown -= rawDt;
+      if (finishSeq.fireworkCooldown <= 0) {
+        finishSeq.fireworkCooldown = 0.28;
+        spawnFinishFirework(-1);
+        spawnFinishFirework(1);
+        playTone(580 + Math.random() * 360, 880, 0.14, 'triangle', 0.05);
+      }
+      // Smooth slow-motion factor down to 0.24x!
+      const slowFactor = Math.max(0.24, 1 - finishSeq.timer * 0.95);
+      update(rawDt * slowFactor);
+      if (finishSeq.timer >= 2.3) {
+        finishSeq = null;
+        if (burnBorderEl) {
+          burnBorderEl.style.opacity = '0';
+          burnBorderEl.classList.remove('hot', 'blazing');
+        }
+        endGame(true);
+      }
+    } else {
+      update(rawDt);
+    }
     draw();
     requestAnimationFrame(loop);
   }
