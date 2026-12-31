@@ -801,7 +801,7 @@
     return MAP_META[currentMapTheme] ? MAP_META[currentMapTheme].jumpMult : 1.0;
   }
 
-  let ghostEnabled = localStorage.getItem('slope_ski_ghost') !== '0';
+  let ghostEnabled = localStorage.getItem('slope_ski_ghost') === '1';
   let finishSeq = null; // { timer, fireworkCooldown } for goal slow-mo + zoom + fireworks!
   let camFocusYSmooth = null;
   let testMode = false;
