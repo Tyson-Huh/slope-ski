@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json?v=1" />
   <title>슬로프 스키</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.39.0/dist/galmuri.css" />
-  <link rel="stylesheet" href="style.css?v=31" />
+  <link rel="stylesheet" href="style.css?v=32" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -59,12 +59,18 @@
           <span id="pw-rainbow" class="pw-pill rainbow hidden">🌈 질주 <span id="pw-rainbow-sec">10</span>s</span>
         </div>
         <div id="test-hud-bar" class="test-hud-bar hidden">
-          <label class="test-invuln-label">
-            <input id="chk-test-invuln" type="checkbox" checked />
-            <span>🛡 무적</span>
-          </label>
-          <button id="btn-test-score" class="test-mini-btn" type="button">+1000점</button>
-          <span class="test-tip">상단 바 드래그로 이동</span>
+          <div class="test-hud-row">
+            <label class="test-invuln-label">
+              <input id="chk-test-invuln" type="checkbox" checked />
+              <span>🛡 무적</span>
+            </label>
+            <span class="test-tip">상단 바 드래그로 이동</span>
+          </div>
+          <div class="test-score-row">
+            <span class="test-score-lbl">점수</span>
+            <input id="test-score-slider" class="test-score-slider" type="range" min="0" max="15000" step="50" value="0" />
+            <span id="test-score-val" class="test-score-val">0</span>
+          </div>
         </div>
       </div>
 
@@ -115,7 +121,7 @@
         <button id="btn-play" class="pixel-btn btn-play" type="button">▶ PLAY</button>
         <label class="ghost-option">
           <input id="chk-ghost" type="checkbox" checked />
-          <span>👻 1등 고스트 라이더 보기</span>
+          <span>👻 퍼펙트 고스트 가이드 보기</span>
         </label>
         <div class="title-sub-info">
           <span>이지: 약 3분 완주</span> · <span>노말: 약 5분 도전</span>
@@ -282,6 +288,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=31"></script>
+  <script src="game.js?v=32"></script>
 </body>
 </html>
