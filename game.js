@@ -2790,6 +2790,16 @@
     if (soundOn) startBGM();
   });
 
+  // Title bottom-right Help / Replay Tutorial button
+  const btnHelp = document.getElementById('btn-help');
+  if (btnHelp) {
+    btnHelp.addEventListener('click', () => {
+      localStorage.removeItem(TUT_STORAGE_KEY);
+      testMode = false;
+      startGame(selectedDiff);
+    });
+  }
+
   // Title bottom-right Leaderboard & Community button
   const btnTitleLb = document.getElementById('btn-title-lb');
   if (btnTitleLb) {
