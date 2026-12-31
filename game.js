@@ -446,6 +446,8 @@
       }
       const btnAdminLogsEl = document.getElementById('btn-admin-logs');
       if (btnAdminLogsEl) btnAdminLogsEl.classList.toggle('hidden', !isAdminUser());
+      const btnTestRunEl = document.getElementById('btn-test-run');
+      if (btnTestRunEl) btnTestRunEl.classList.toggle('hidden', !isAdminUser());
     } else {
       btnGoogleLogin.classList.remove('hidden');
       authUserRow.classList.add('hidden');
@@ -453,6 +455,8 @@
       if (shopNote) shopNote.textContent = '점수의 10%가 코인으로 적립됩니다! (로그인하면 기기 간 자동 동기화)';
       const btnAdminLogsEl = document.getElementById('btn-admin-logs');
       if (btnAdminLogsEl) btnAdminLogsEl.classList.add('hidden');
+      const btnTestRunEl = document.getElementById('btn-test-run');
+      if (btnTestRunEl) btnTestRunEl.classList.add('hidden');
     }
   }
 
@@ -800,6 +804,8 @@
   let ghostEnabled = localStorage.getItem('slope_ski_ghost') !== '0';
   let finishSeq = null; // { timer, fireworkCooldown } for goal slow-mo + zoom + fireworks!
   let camFocusYSmooth = null;
+  let testMode = false;
+  let testInvuln = true;
   let burnBorderEl = document.getElementById('burn-border');
   let ghostData = null; // { name, x, yOff, angle, hit, score, skinId, replay: [...] }
   let ghostFrames = []; // recorded [t_ms, x, dy, angle_cdeg, hit]
@@ -2069,6 +2075,16 @@
     camera.x = player.x - (viewW * 0.16) / camera.zoom;
     camera.y = player.y - (viewH * (viewH < 480 ? 0.52 : 0.48)) / camera.zoom;
 
+    // Show/hide admin Test Run HUD controls & enable progress bar scrubbing
+    const testHudBar = document.getElementById('test-hud-bar');
+    const progTrackEl = document.querySelector('.prog-track');
+    if (testHudBar) testHudBar.classList.toggle('hidden', !testMode);
+    if (progTrackEl) progTrackEl.classList.toggle('scrubbable', testMode);
+    if (testMode) {
+      const chkInv = document.getElementById('chk-test-invuln');
+      if (chkInv) testInvuln = chkInv.checked;
+    }
+
     state = 'playing';
     titleScreen.classList.add('hidden');
     gameoverScreen.classList.add('hidden');
@@ -2089,32 +2105,42 @@
     player.dead = !cleared;
     const statsEl = gameoverScreen.querySelector('.result-stats');
     if (statsEl) statsEl.classList.remove('hidden');
-    if (scoreForm) scoreForm.classList.remove('hidden');
+    if (scoreForm) scoreForm.classList.toggle('hidden', testMode);
     if (coinRewardEl) coinRewardEl.classList.remove('hidden');
     if (resultMeta) resultMeta.classList.remove('hidden');
-    if (btnShareCard) btnShareCard.classList.remove('hidden');
-    logPlaySession(cleared);
+    if (btnShareCard) btnShareCard.classList.toggle('hidden', testMode);
+    const testHudBarEnd = document.getElementById('test-hud-bar');
+    if (testHudBarEnd) testHudBarEnd.classList.add('hidden');
+    const progTrackEnd = document.querySelector('.prog-track');
+    if (progTrackEnd) progTrackEnd.classList.remove('scrubbable');
+    if (!testMode) {
+      logPlaySession(cleared);
+    }
 
     if (cleared) {
       player.score += 500;
       const notes = [523, 659, 784, 1046];
       notes.forEach((f, i) => setTimeout(() => playTone(f, f, 0.14, 'square', 0.08), i * 95));
-      resultBadge.textContent = 'RUN CLEAR!';
+      resultBadge.textContent = testMode ? 'TEST CLEAR (기록 미저장)' : 'RUN CLEAR!';
       resultBadge.className = 'result-badge';
       resultTitle.textContent = '완주 성공!';
     } else {
-      resultBadge.textContent = 'WIPEOUT';
+      resultBadge.textContent = testMode ? 'TEST END (기록 미저장)' : 'WIPEOUT';
       resultBadge.className = 'result-badge fail';
       resultTitle.textContent = '넘어졌습니다!';
     }
 
-    // Earn 10% of final score as coins!
-    const earnedCoins = Math.floor(player.score * 0.10);
-    profile.coins += earnedCoins;
-    saveProfile(profile);
-    updateCoinUI();
+    // Earn 10% of final score as coins! (Skipped in admin test mode!)
+    const earnedCoins = testMode ? 0 : Math.floor(player.score * 0.10);
+    if (!testMode) {
+      profile.coins += earnedCoins;
+      saveProfile(profile);
+      updateCoinUI();
+    }
     if (coinRewardEl) {
-      coinRewardEl.textContent = `🪙 +${earnedCoins} 코인 적립! (총 ${profile.coins}C)`;
+      coinRewardEl.textContent = testMode
+        ? '🧪 테스트 주행: 코인·랭킹·이력 미저장'
+        : `🪙 +${earnedCoins} 코인 적립! (총 ${profile.coins}C)`;
     }
 
     const pct = Math.min(100, (player.x / world.finishX) * 100);
@@ -2125,7 +2151,10 @@
     const prevPb = Number(localStorage.getItem(pbKey) || 0) || 0;
     const pbBanner = document.getElementById('result-pb-banner');
     if (pbBanner) {
-      if (player.score > prevPb) {
+      if (testMode) {
+        pbBanner.textContent = '🧪 테스트 모드 결과는 저장되지 않습니다.';
+        pbBanner.className = 'result-pb-banner';
+      } else if (player.score > prevPb) {
         localStorage.setItem(pbKey, String(player.score));
         pbBanner.textContent = prevPb > 0
           ? `🔥 개인 신기록! (+${player.score - prevPb}점 경신)`
@@ -2577,11 +2606,84 @@
     updateDiffUI();
   });
   if (btnPlay) {
-    btnPlay.addEventListener('click', () => startGame(selectedDiff));
+    btnPlay.addEventListener('click', () => {
+      testMode = false;
+      startGame(selectedDiff);
+    });
   }
   btnRetry.addEventListener('click', () => startGame(difficulty));
+
+  // Admin Test Run button & interactive controls (hyt1218@gmail.com only)
+  const btnTestRun = document.getElementById('btn-test-run');
+  if (btnTestRun) {
+    btnTestRun.addEventListener('click', () => {
+      if (!isAdminUser()) return;
+      testMode = true;
+      testInvuln = true;
+      const chkInv = document.getElementById('chk-test-invuln');
+      if (chkInv) chkInv.checked = true;
+      startGame(selectedDiff);
+    });
+  }
+  const chkTestInvuln = document.getElementById('chk-test-invuln');
+  if (chkTestInvuln) {
+    chkTestInvuln.addEventListener('change', () => {
+      testInvuln = chkTestInvuln.checked;
+    });
+  }
+  const btnTestScore = document.getElementById('btn-test-score');
+  if (btnTestScore) {
+    btnTestScore.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!testMode || !player) return;
+      player.score += 1000;
+      addPopup(player.x, player.y - 44, '테스트 +1000점', '#ffd93d');
+      updateHUD();
+    });
+  }
+
+  // Interactive progress bar scrubbing during Admin Test Run
+  const progTrackInteractive = document.querySelector('.prog-track');
+  if (progTrackInteractive) {
+    let scrubbingProg = false;
+    const scrubTo = (clientX) => {
+      if (!testMode || state !== 'playing' || !player || !world) return;
+      const rect = progTrackInteractive.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(0.995, (clientX - rect.left) / Math.max(1, rect.width)));
+      const targetX = 180 + frac * (world.finishX - 180);
+      player.x = targetX;
+      player.vy = 0;
+      player.onGround = true;
+      player.angle = getSlopeAngle(targetX);
+      player.angVel = 0;
+      finishSeq = null;
+      streamWorldAhead(targetX + 2600);
+      const gy = getBaseSlopeY(targetX);
+      player.y = gy;
+      camFocusYSmooth = gy;
+      camera.x = targetX - (viewW * 0.16) / camera.zoom;
+      camera.y = gy - (viewH * (viewH < 480 ? 0.52 : 0.48)) / camera.zoom;
+      updateHUD();
+    };
+    progTrackInteractive.addEventListener('pointerdown', (e) => {
+      if (!testMode || state !== 'playing') return;
+      e.stopPropagation();
+      scrubbingProg = true;
+      if (progTrackInteractive.setPointerCapture) progTrackInteractive.setPointerCapture(e.pointerId);
+      scrubTo(e.clientX);
+    });
+    progTrackInteractive.addEventListener('pointermove', (e) => {
+      if (!scrubbingProg) return;
+      e.stopPropagation();
+      scrubTo(e.clientX);
+    });
+    progTrackInteractive.addEventListener('pointerup', () => { scrubbingProg = false; });
+    progTrackInteractive.addEventListener('pointercancel', () => { scrubbingProg = false; });
+  }
   btnHome.addEventListener('click', () => {
     state = 'title';
+    testMode = false;
+    finishSeq = null;
     gameoverScreen.classList.add('hidden');
     hud.classList.add('hidden');
     titleScreen.classList.remove('hidden');
@@ -2674,6 +2776,8 @@
   if (btnQuit) {
     btnQuit.addEventListener('click', () => {
       paused = false;
+      testMode = false;
+      finishSeq = null;
       state = 'title';
       pauseScreen.classList.add('hidden');
       hud.classList.add('hidden');
@@ -3276,6 +3380,7 @@
   }
 
   function takeDamage(label) {
+    if (testMode && testInvuln) return;
     if (player.invuln > 0) return;
     if (player.rainbowTimer > 0) return; // Rainbow 10s invincible!
     if (player.iceShield) {
