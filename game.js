@@ -2262,7 +2262,17 @@
       const li = document.createElement('li');
       const who = r.nickname || r.user_email || '비로그인 게스트';
       const emailTag = r.user_email ? ` (${escapeHtml(r.user_email)})` : '';
-      const when = formatCommTime(r.created_at);
+      const when = (() => {
+        try {
+          const d = new Date(r.created_at);
+          if (Number.isNaN(d.getTime())) return '';
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          const hh = String(d.getHours()).padStart(2, '0');
+          const mi = String(d.getMinutes()).padStart(2, '0');
+          return `${mm}/${dd} ${hh}:${mi}`;
+        } catch (_) { return ''; }
+      })();
       const mins = Math.floor((r.duration_sec || 0) / 60);
       const secs = String((r.duration_sec || 0) % 60).padStart(2, '0');
       li.innerHTML = `
