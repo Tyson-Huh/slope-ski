@@ -806,6 +806,9 @@
   let camFocusYSmooth = null;
   let testMode = false;
   let testInvuln = true;
+  let tutActive = false;
+  let tutFlags = { introDone: false, rampShown: false, obsShown: false, gapShown: false };
+  const TUT_STORAGE_KEY = 'slope_ski_tutorial_done';
   let burnBorderEl = document.getElementById('burn-border');
   let ghostData = null; // { name, x, yOff, angle, hit, score, skinId, replay: [...] }
   let ghostFrames = []; // recorded [t_ms, x, dy, angle_cdeg, hit]
@@ -2104,6 +2107,72 @@
     hudDiff.textContent = diff === 'easy' ? 'EASY' : 'NORMAL';
     hudDiff.className = diff === 'easy' ? 'hud-badge' : 'hud-badge normal';
     updateHUD();
+
+    // First-time interactive tutorial (center jump -> left backflip -> right frontflip)
+    if (!testMode && localStorage.getItem(TUT_STORAGE_KEY) !== '1') {
+      tutFlags = { introDone: false, rampShown: false, obsShown: false, gapShown: false };
+      startTutorialIntro();
+    } else {
+      tutFlags = { introDone: true, rampShown: true, obsShown: true, gapShown: true };
+    }
+  }
+
+  function showTutorialStep(badge, title, desc, spot, onNext) {
+    const ov = document.getElementById('tutorial-overlay');
+    if (!ov) { if (onNext) onNext(); return; }
+    tutActive = true;
+    paused = true;
+    document.getElementById('tut-badge').textContent = badge;
+    document.getElementById('tut-title').textContent = title;
+    document.getElementById('tut-desc').textContent = desc;
+    document.getElementById('tut-spot-left').classList.toggle('hidden', spot !== 'left');
+    document.getElementById('tut-spot-center').classList.toggle('hidden', spot !== 'center');
+    document.getElementById('tut-spot-right').classList.toggle('hidden', spot !== 'right');
+    ov.classList.remove('hidden');
+
+    const btnNext = document.getElementById('btn-tut-next');
+    const btnSkip = document.getElementById('btn-tut-skip');
+    btnNext.onclick = () => {
+      ov.classList.add('hidden');
+      tutActive = false;
+      paused = false;
+      if (onNext) onNext();
+    };
+    btnSkip.onclick = () => {
+      ov.classList.add('hidden');
+      tutActive = false;
+      paused = false;
+      tutFlags = { introDone: true, rampShown: true, obsShown: true, gapShown: true };
+      localStorage.setItem(TUT_STORAGE_KEY, '1');
+    };
+  }
+
+  function startTutorialIntro() {
+    showTutorialStep(
+      '튜토리얼 1/3',
+      '가운데: 제자리 점프',
+      '화면 가운데 점선 영역을 누르면 제자리 점프를 합니다. 장애물이나 구멍을 가볍게 넘을 수 있어요!',
+      'center',
+      () => {
+        showTutorialStep(
+          '튜토리얼 2/3',
+          '왼쪽: 백플립 (+50점)',
+          '왼쪽을 꾹 누르면 점프 후 백플립으로 회전합니다. 연속으로 여러 바퀴 돌면 추가 보너스 점수를 받아요!',
+          'left',
+          () => {
+            showTutorialStep(
+              '튜토리얼 3/3',
+              '오른쪽: 프런트플립 (+100점)',
+              '오른쪽을 꾹 누르면 프런트플립으로 회전합니다. 백플립보다 조금 느리지만 성공 시 100점을 받아요!',
+              'right',
+              () => {
+                tutFlags.introDone = true;
+              }
+            );
+          }
+        );
+      }
+    );
   }
 
   async function endGame(cleared) {
@@ -3132,9 +3201,7 @@
             life: 0.28
           });
         }
-        if (ramp && player.x >= ramp.x + ramp.w - 16 && !ramp.used) {
-          launchFromRamp(ramp);
-        }
+        // No auto-jump on ramps! Player must time jump manually; otherwise naturally drops off the lip.
       }
     } else {
       const groundBelowNow = getBaseSlopeY(player.x);
@@ -3413,6 +3480,44 @@
       sfxClear();
       haptic([40, 30, 60, 30, 100]);
       addPopup(player.x, player.y - 68, '🏁 GOAL!! 완주!!', '#ffd93d');
+    }
+    // Contextual first-time tutorial pauses for ramp, obstacle, and gap/sinkhole
+    if (!tutActive && tutFlags.introDone && !testMode) {
+      if (!tutFlags.rampShown) {
+        const nr = world.ramps.find((r) => r.x > player.x - 10 && r.x - player.x < 130);
+        if (nr) {
+          tutFlags.rampShown = true;
+          showTutorialStep(
+            '실전 팁 · 점프대',
+            '타이밍 맞춰 점프!',
+            '점프대예요! 자동 점프가 아니니 끝에서 타이밍 맞춰 점프해야 코인을 먹고 플립으로 추가 점수를 얻을 수 있어요!',
+            'center'
+          );
+        }
+      } else if (!tutFlags.obsShown) {
+        const no = world.obstacles.find((o) => o.x > player.x && o.x - player.x < 170);
+        if (no) {
+          tutFlags.obsShown = true;
+          showTutorialStep(
+            '실전 팁 · 장애물',
+            '장애물은 점프로 넘으세요!',
+            '원코인 모드라 한 번 부딪히면 끝이에요! 타이밍 맞춰 점프해서 넘고, 아슬아슬하게 넘으면 +80점!',
+            'center'
+          );
+        }
+      } else if (!tutFlags.gapShown) {
+        const ng = world.gaps.find((g) => g.x > player.x && g.x - player.x < 190);
+        if (ng) {
+          tutFlags.gapShown = true;
+          localStorage.setItem(TUT_STORAGE_KEY, '1');
+          showTutorialStep(
+            '실전 팁 · 싱크홀 / 구멍',
+            '구멍은 미리 점프!',
+            '싱크홀·얼음 호수·크레바스에 빠지면 바로 종료됩니다. 입구 직전에 점프해서 뛰어넘으세요!',
+            'center'
+          );
+        }
+      }
     }
   }
 
