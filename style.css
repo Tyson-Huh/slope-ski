@@ -683,7 +683,8 @@ select {
 
 .community-list {
   list-style: none;
-  max-height: 175px;
+  height: 360px;
+  max-height: 44dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1256,7 +1257,8 @@ select {
 
 .leaderboard-list {
   list-style: none;
-  max-height: 165px;
+  height: 360px;
+  max-height: 44dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -1538,6 +1540,73 @@ select {
   cursor: ew-resize;
   border-color: #e9d5ff;
   box-shadow: 0 0 8px rgba(192, 132, 252, 0.7);
+}
+
+/* First-time Interactive Tutorial Overlay */
+.tut-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(6, 10, 22, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.tut-spot {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  height: 34vh;
+  border: 3px dashed #ffd93d;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 9999px rgba(6, 10, 22, 0.52), 0 0 24px rgba(255, 217, 61, 0.75);
+  pointer-events: none;
+}
+
+.tut-left { left: 2%; width: 30%; }
+.tut-center { left: 35%; width: 30%; }
+.tut-right { left: 68%; width: 30%; }
+
+.tut-skip-btn {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  right: max(16px, env(safe-area-inset-right, 0px));
+  z-index: 42;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 6px 10px;
+  background: rgba(19, 28, 49, 0.9);
+  color: #e8f4ff;
+  border: 2px solid rgba(232, 244, 255, 0.6);
+  cursor: pointer;
+}
+
+.tut-card {
+  position: relative;
+  z-index: 41;
+  max-width: 340px;
+  padding: 16px 14px;
+  transform: translateY(-10vh);
+}
+
+.tut-title {
+  font-size: 18px;
+  color: var(--accent-yellow);
+  margin: 4px 0 8px;
+}
+
+.tut-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-light);
+  margin-bottom: 14px;
+}
+
+.tut-next-btn {
+  width: 100%;
+  font-size: 15px;
+  padding: 10px 14px;
 }
 
 .lb-del-btn {
