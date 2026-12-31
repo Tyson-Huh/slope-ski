@@ -1448,6 +1448,15 @@ select {
   box-shadow: 3px 3px 0 #000;
 }
 
+.title-help-fab {
+  background: #e2e8f0;
+  color: #111;
+  font-size: 12px;
+  padding: 7px 9px;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 #000;
+}
+
 .title-test-fab {
   background: #c084fc;
   color: #111;
