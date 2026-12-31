@@ -235,6 +235,40 @@ select {
   text-align: right;
 }
 
+.hud-sound-box {
+  pointer-events: auto;
+  min-width: 48px;
+  width: 48px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  cursor: pointer;
+}
+
+.px-ico {
+  width: 24px;
+  height: 24px;
+  shape-rendering: crispEdges;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.px-ico-sm {
+  width: 16px;
+  height: 16px;
+}
+
+.btn-shop,
+.sound-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 .hud-label {
   font-size: 10px;
   color: var(--text-dim);
