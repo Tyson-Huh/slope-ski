@@ -1416,15 +1416,15 @@ select {
   }
 }
 
-/* Title bottom-right floating buttons (Leaderboard/Community & Admin History) */
+/* Title bottom-right floating buttons (Leaderboard/Community & Admin History/Test) */
 .title-fabs {
   position: fixed;
-  right: max(14px, env(safe-area-inset-right, 0px));
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
   z-index: 15;
 }
 
