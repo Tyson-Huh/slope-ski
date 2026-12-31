@@ -2528,7 +2528,7 @@
     if (kmh > maxSpeedKmh) maxSpeedKmh = kmh;
     hudSpeed.textContent = `${kmh} km/h · ${formatTime(elapsedTime)}`;
     hudTod.textContent = getTodLabel(elapsedTime);
-    hudHp.textContent = '♥'.repeat(Math.max(0, player.hp)) + '♡'.repeat(Math.max(0, MAX_HP - player.hp));
+    if (hudHp) hudHp.textContent = '♥'.repeat(Math.max(0, player.hp)) + '♡'.repeat(Math.max(0, MAX_HP - player.hp));
 
     if (hudBestBar && hudBestScore) {
       hudBestScore.textContent = String(bestScore);
@@ -2945,9 +2945,10 @@
 
   function toggleSound() {
     soundOn = !soundOn;
-    const label = soundOn ? '🔊 사운드 ON' : '🔇 사운드 OFF';
-    btnSound.textContent = label;
-    if (hudSoundBtn) hudSoundBtn.textContent = soundOn ? '🔊' : '🔇';
+    const lbl = document.getElementById('btn-sound-label');
+    if (lbl) lbl.textContent = soundOn ? '사운드 ON' : '사운드 OFF';
+    document.querySelectorAll('.px-snd-on').forEach((el) => el.classList.toggle('hidden', !soundOn));
+    document.querySelectorAll('.px-snd-off').forEach((el) => el.classList.toggle('hidden', soundOn));
     if (soundOn) startBGM();
     else stopBGM();
   }
@@ -4107,42 +4108,114 @@
       ctx.stroke();
     }
 
-    // Jump ramps (tier 1: normal cyan, tier 2: double yellow, tier 3: super triple magenta)
+    // Jump ramps with 3 distinct theme-integrated styles + crisp floating x2 / x3 badge!
+    const mmRamp = MAP_META[currentMapTheme] || MAP_META.snow;
+    const niRamp = night > 0.5 ? 1 : 0;
     for (const r of world.ramps) {
       if (r.x + r.w < startX || r.x > endX) continue;
       const yL = getBaseSlopeY(r.x);
       const yR = getBaseSlopeY(r.x + r.w);
       const tier = r.tier || 1;
       const railColor = tier === 3 ? '#ff6bff' : tier === 2 ? '#ffd93d' : '#5ce1e6';
-      const bodyColor = tier === 3 ? '#5a2468' : tier === 2 ? '#7a4d1e' : '#6e4926';
+      const styleIdx = (r.id || 0) % 3; // 0: terrain mound, 1: buried house roof, 2: classic wedge
 
-      ctx.fillStyle = bodyColor;
-      ctx.beginPath();
-      ctx.moveTo(r.x, yL);
-      ctx.lineTo(r.x + r.w, yR - r.h);
-      ctx.lineTo(r.x + r.w, yR);
-      ctx.closePath();
-      ctx.fill();
+      if (styleIdx === 0) {
+        // Natural rising terrain jump mound matching current map theme!
+        ctx.fillStyle = mmRamp.ground[niRamp];
+        ctx.beginPath();
+        ctx.moveTo(r.x, yL + 10);
+        ctx.lineTo(r.x, yL);
+        ctx.quadraticCurveTo(r.x + r.w * 0.55, yL * 0.45 + (yR - r.h) * 0.55 + 14, r.x + r.w, yR - r.h);
+        ctx.lineTo(r.x + r.w, yR + 10);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = '#111625';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
+        // Top snow/sand/rock cap band
+        ctx.fillStyle = mmRamp.top[niRamp];
+        ctx.beginPath();
+        ctx.moveTo(r.x, yL);
+        ctx.quadraticCurveTo(r.x + r.w * 0.55, yL * 0.45 + (yR - r.h) * 0.55 + 14, r.x + r.w, yR - r.h);
+        ctx.lineTo(r.x + r.w, yR - r.h + 14);
+        ctx.lineTo(r.x, yL + 14);
+        ctx.closePath();
+        ctx.fill();
+      } else if (styleIdx === 1) {
+        // Buried cabin/shelter emerging out of the slope — roof acts as the jump ramp!
+        const wallColor = currentMapTheme === 'desert' ? '#c28d57'
+          : currentMapTheme === 'volcano' ? '#3f3f46'
+          : currentMapTheme === 'neon' ? '#312e81'
+          : currentMapTheme === 'moon' ? '#64748b'
+          : '#7c4a2d';
+        const roofColor = currentMapTheme === 'desert' ? '#e7c697'
+          : currentMapTheme === 'volcano' ? '#7f1d1d'
+          : currentMapTheme === 'neon' ? '#7e22ce'
+          : currentMapTheme === 'moon' ? '#cbd5e1'
+          : '#eef6ff';
+        ctx.fillStyle = wallColor;
+        ctx.beginPath();
+        ctx.moveTo(r.x + 8, yL + 2);
+        ctx.lineTo(r.x + r.w - 4, yR - r.h + 12);
+        ctx.lineTo(r.x + r.w - 4, yR + 6);
+        ctx.lineTo(r.x + 8, yL + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#111625';
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-      // Bright launch rail on top
+        // Cozy glowing window buried halfway in the slope
+        ctx.fillStyle = currentMapTheme === 'neon' ? '#22d3ee' : '#ffd93d';
+        ctx.fillRect(r.x + r.w * 0.62, yR - r.h * 0.55, 16, 14);
+        ctx.strokeStyle = '#111625';
+        ctx.strokeRect(r.x + r.w * 0.62, yR - r.h * 0.55, 16, 14);
+
+        // Thick slanted roof forming the launch ramp
+        ctx.fillStyle = roofColor;
+        ctx.beginPath();
+        ctx.moveTo(r.x - 4, yL + 2);
+        ctx.lineTo(r.x + r.w + 4, yR - r.h);
+        ctx.lineTo(r.x + r.w + 4, yR - r.h + 13);
+        ctx.lineTo(r.x - 4, yL + 13);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Classic tiered wedge ramp
+        const bodyColor = tier === 3 ? '#5a2468' : tier === 2 ? '#7a4d1e' : '#6e4926';
+        ctx.fillStyle = bodyColor;
+        ctx.beginPath();
+        ctx.moveTo(r.x, yL);
+        ctx.lineTo(r.x + r.w, yR - r.h);
+        ctx.lineTo(r.x + r.w, yR);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#111625';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
+      // Bright glowing launch lip strip
       ctx.strokeStyle = railColor;
-      ctx.lineWidth = tier === 3 ? 7 : 5;
+      ctx.lineWidth = tier === 3 ? 6 : 4;
       ctx.beginPath();
       ctx.moveTo(r.x, yL - 2);
       ctx.lineTo(r.x + r.w, yR - r.h - 2);
       ctx.stroke();
 
-      // Tier chevrons / label right on the ramp side
-      ctx.fillStyle = railColor;
-      ctx.font = 'bold 11px Galmuri11, monospace';
-      ctx.textAlign = 'center';
-      const tag = tier === 3 ? '▲▲▲ 3x' : tier === 2 ? '▲▲ 2x' : '▲';
-      ctx.fillText(tag, r.x + r.w * 0.68, yR - r.h * 0.24);
-      ctx.textAlign = 'left';
+      // Clean floating x2 / x3 pixel badge above the ramp lip!
+      if (tier >= 2) {
+        const bx = r.x + r.w * 0.72;
+        const by = yR - r.h - 32 + Math.sin(animTick * 5 + r.id) * 3;
+        ctx.fillStyle = '#0c1322';
+        ctx.fillRect(bx - 19, by - 13, 38, 22);
+        ctx.strokeStyle = railColor;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx - 19, by - 13, 38, 22);
+        ctx.fillStyle = railColor;
+        ctx.font = 'bold 13px Galmuri11, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`x${tier}`, bx, by + 3);
+        ctx.textAlign = 'left';
+      }
     }
 
     // Finish gate
