@@ -810,6 +810,7 @@
   let tutAwaitJump = false;
   let tutOnJump = null;
   let tutSlowTimer = 0; // Slow-motion window so player times their own jump!
+  let tutLiveTarget = null; // { x, y, r, endX, timer, isLanding } for non-blocking live tip!
   let tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false };
   const TUT_STORAGE_KEY = 'slope_ski_tutorial_done';
   let burnBorderEl = document.getElementById('burn-border');
@@ -2128,60 +2129,102 @@
     };
   }
 
+  function dismissLiveTutorialTip() {
+    const ov = document.getElementById('tutorial-overlay');
+    const circleEl = document.getElementById('tut-circle');
+    if (ov) {
+      ov.classList.add('hidden');
+      ov.classList.remove('nonblocking');
+    }
+    if (circleEl) circleEl.classList.add('hidden');
+    tutActive = false;
+    tutAwaitJump = false;
+    tutOnJump = null;
+    tutLiveTarget = null;
+  }
+
+  function showLiveTutorialTip(badge, title, desc, circleTarget, endX, isLanding) {
+    const ov = document.getElementById('tutorial-overlay');
+    if (!ov) return;
+    tutActive = true;
+    paused = false; // NEVER pause! Flow smoothly in slow-motion!
+    tutSlowTimer = isLanding ? 2.8 : 4.2;
+    tutLiveTarget = {
+      x: circleTarget.x,
+      y: circleTarget.y,
+      r: circleTarget.r || 68,
+      endX: endX || (circleTarget.x + 120),
+      timer: isLanding ? 2.6 : 4.0,
+      isLanding: !!isLanding
+    };
+    document.getElementById('tut-badge').textContent = badge;
+    document.getElementById('tut-title').textContent = title;
+    document.getElementById('tut-desc').textContent = desc;
+    document.getElementById('tut-spot-left').classList.add('hidden');
+    document.getElementById('tut-spot-center').classList.add('hidden');
+    document.getElementById('tut-spot-right').classList.add('hidden');
+    ov.classList.add('nonblocking');
+    ov.classList.remove('hidden');
+
+    const btnSkip = document.getElementById('btn-tut-skip');
+    btnSkip.onclick = () => {
+      dismissLiveTutorialTip();
+      tutSlowTimer = 0;
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
+      localStorage.setItem(TUT_STORAGE_KEY, '1');
+    };
+    updateLiveTutorialCircle();
+  }
+
+  function updateLiveTutorialCircle() {
+    if (!tutLiveTarget) return;
+    const circleEl = document.getElementById('tut-circle');
+    if (!circleEl) return;
+    const wx = tutLiveTarget.isLanding ? player.x : tutLiveTarget.x;
+    const wy = tutLiveTarget.isLanding ? player.y - 22 : tutLiveTarget.y;
+    const sp = worldToScreen(wx, wy);
+    const size = Math.max(78, Math.min(180, tutLiveTarget.r * 2 * camera.zoom));
+    circleEl.style.left = `${Math.max(size / 2 + 8, Math.min(viewW - size / 2 - 8, sp.x))}px`;
+    circleEl.style.top = `${Math.max(size / 2 + 8, Math.min(viewH - size / 2 - 8, sp.y))}px`;
+    circleEl.style.width = `${size}px`;
+    circleEl.style.height = `${size}px`;
+    circleEl.classList.remove('hidden');
+  }
+
   function showTutorialStep(badge, title, desc, spot, onNext, circleTarget, requireJump) {
+    if (circleTarget) {
+      showLiveTutorialTip(badge, title, desc, circleTarget, circleTarget.x + 120, !requireJump);
+      return;
+    }
     const ov = document.getElementById('tutorial-overlay');
     if (!ov) { if (onNext) onNext(); return; }
+    ov.classList.remove('nonblocking');
     tutActive = true;
     paused = true;
-    tutAwaitJump = !!requireJump;
-    tutOnJump = requireJump ? onNext : null;
+    tutAwaitJump = false;
+    tutOnJump = null;
     document.getElementById('tut-badge').textContent = badge;
     document.getElementById('tut-title').textContent = title;
     document.getElementById('tut-desc').textContent = desc;
     document.getElementById('tut-spot-left').classList.toggle('hidden', spot !== 'left');
     document.getElementById('tut-spot-center').classList.toggle('hidden', spot !== 'center');
     document.getElementById('tut-spot-right').classList.toggle('hidden', spot !== 'right');
-
     const circleEl = document.getElementById('tut-circle');
-    if (circleEl) {
-      if (circleTarget) {
-        const sp = worldToScreen(circleTarget.x, circleTarget.y);
-        const size = Math.max(78, Math.min(180, (circleTarget.r || 60) * 2 * camera.zoom));
-        circleEl.style.left = `${Math.max(size / 2 + 8, Math.min(viewW - size / 2 - 8, sp.x))}px`;
-        circleEl.style.top = `${Math.max(size / 2 + 8, Math.min(viewH - size / 2 - 8, sp.y))}px`;
-        circleEl.style.width = `${size}px`;
-        circleEl.style.height = `${size}px`;
-        circleEl.classList.remove('hidden');
-      } else {
-        circleEl.classList.add('hidden');
-      }
-    }
-
+    if (circleEl) circleEl.classList.add('hidden');
     const btnNext = document.getElementById('btn-tut-next');
     const btnSkip = document.getElementById('btn-tut-skip');
-    btnNext.textContent = requireJump ? '확인 (직접 타이밍 점프!)' : '확인 / 계속';
+    btnNext.textContent = '확인 / 계속';
     ov.classList.remove('hidden');
 
-    const finishStep = () => {
+    btnNext.onclick = () => {
       ov.classList.add('hidden');
-      if (circleEl) circleEl.classList.add('hidden');
       tutActive = false;
-      tutAwaitJump = false;
-      tutOnJump = null;
       paused = false;
-      // Never auto-jump! Give smooth slow-motion so the player presses left/center/right themselves!
-      if (requireJump || circleTarget) {
-        tutSlowTimer = requireJump ? 2.6 : 1.6;
-      }
       if (onNext) onNext();
     };
-    btnNext.onclick = () => finishStep();
     btnSkip.onclick = () => {
       ov.classList.add('hidden');
-      if (circleEl) circleEl.classList.add('hidden');
       tutActive = false;
-      tutAwaitJump = false;
-      tutOnJump = null;
       tutSlowTimer = 0;
       paused = false;
       tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
@@ -2572,6 +2615,9 @@
 
   function triggerJump() {
     if (state !== 'playing' || !player || !player.onGround) return;
+    if (tutLiveTarget && !tutLiveTarget.isLanding) {
+      dismissLiveTutorialTip(); // Pressing jump clears the live tip seamlessly!
+    }
     if (tutSlowTimer > 0.45) tutSlowTimer = 0.45; // Smooth return after player times jump!
     const ramp = getRampAt(player.x);
     if (ramp) {
@@ -4551,8 +4597,18 @@
       }
     } else if (tutSlowTimer > 0 && state === 'playing' && !paused) {
       tutSlowTimer = Math.max(0, tutSlowTimer - rawDt);
-      update(rawDt * 0.34);
+      if (tutLiveTarget) {
+        tutLiveTarget.timer -= rawDt;
+        updateLiveTutorialCircle();
+        if (tutLiveTarget.timer <= 0 || (!tutLiveTarget.isLanding && player && player.x > tutLiveTarget.endX)) {
+          dismissLiveTutorialTip();
+        }
+      }
+      update(rawDt * 0.28);
     } else {
+      if (tutLiveTarget && state === 'playing' && !paused) {
+        dismissLiveTutorialTip();
+      }
       update(rawDt);
     }
     draw();
