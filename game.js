@@ -809,6 +809,7 @@
   let tutActive = false;
   let tutAwaitJump = false;
   let tutOnJump = null;
+  let tutSlowTimer = 0; // Slow-motion window so player times their own jump!
   let tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false };
   const TUT_STORAGE_KEY = 'slope_ski_tutorial_done';
   let burnBorderEl = document.getElementById('burn-border');
@@ -2158,26 +2159,30 @@
 
     const btnNext = document.getElementById('btn-tut-next');
     const btnSkip = document.getElementById('btn-tut-skip');
-    btnNext.textContent = requireJump ? '점프하기!' : '확인 / 계속';
+    btnNext.textContent = requireJump ? '확인 (직접 타이밍 점프!)' : '확인 / 계속';
     ov.classList.remove('hidden');
 
-    const finishStep = (doJump) => {
+    const finishStep = () => {
       ov.classList.add('hidden');
       if (circleEl) circleEl.classList.add('hidden');
       tutActive = false;
       tutAwaitJump = false;
       tutOnJump = null;
       paused = false;
-      if (doJump) triggerJump();
+      // Never auto-jump! Give smooth slow-motion so the player presses left/center/right themselves!
+      if (requireJump || circleTarget) {
+        tutSlowTimer = requireJump ? 2.6 : 1.6;
+      }
       if (onNext) onNext();
     };
-    btnNext.onclick = () => finishStep(!!requireJump);
+    btnNext.onclick = () => finishStep();
     btnSkip.onclick = () => {
       ov.classList.add('hidden');
       if (circleEl) circleEl.classList.add('hidden');
       tutActive = false;
       tutAwaitJump = false;
       tutOnJump = null;
+      tutSlowTimer = 0;
       paused = false;
       tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
       localStorage.setItem(TUT_STORAGE_KEY, '1');
@@ -2220,6 +2225,7 @@
     player.cleared = cleared;
     player.dead = !cleared;
     const statsEl = gameoverScreen.querySelector('.result-stats');
+    gameoverScreen.classList.remove('lb-full'); // Compact leaderboard so Retry fits on one screen!
     if (statsEl) statsEl.classList.remove('hidden');
     if (scoreForm) scoreForm.classList.toggle('hidden', testMode);
     if (coinRewardEl) coinRewardEl.classList.remove('hidden');
@@ -2566,6 +2572,7 @@
 
   function triggerJump() {
     if (state !== 'playing' || !player || !player.onGround) return;
+    if (tutSlowTimer > 0.45) tutSlowTimer = 0.45; // Smooth return after player times jump!
     const ramp = getRampAt(player.x);
     if (ramp) {
       launchFromRamp(ramp);
@@ -2843,6 +2850,7 @@
     btnTitleLb.addEventListener('click', async () => {
       state = 'gameover';
       titleScreen.classList.add('hidden');
+      gameoverScreen.classList.add('lb-full'); // Tall 10-row view when opened from Title!
       gameoverScreen.classList.remove('hidden');
       resultBadge.textContent = 'RANKING & TALK';
       resultBadge.className = 'result-badge';
@@ -4541,6 +4549,9 @@
         }
         endGame(true);
       }
+    } else if (tutSlowTimer > 0 && state === 'playing' && !paused) {
+      tutSlowTimer = Math.max(0, tutSlowTimer - rawDt);
+      update(rawDt * 0.34);
     } else {
       update(rawDt);
     }
