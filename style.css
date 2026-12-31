@@ -683,12 +683,18 @@ select {
 
 .community-list {
   list-style: none;
-  height: 360px;
-  max-height: 44dvh;
+  height: 150px;
+  max-height: 22dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.lb-full .community-list,
+.lb-full .leaderboard-list {
+  height: 380px;
+  max-height: 56dvh;
 }
 
 .community-list li {
@@ -1257,8 +1263,8 @@ select {
 
 .leaderboard-list {
   list-style: none;
-  height: 360px;
-  max-height: 44dvh;
+  height: 150px;
+  max-height: 22dvh;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
