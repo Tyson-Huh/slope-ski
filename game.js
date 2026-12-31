@@ -101,7 +101,7 @@
   const BACKFLIP_SPEED = Math.PI * 2.08;  // 백플립 속도 (기존 감각 유지)
   const FRONTFLIP_SPEED = Math.PI * 1.62; // 프런트플립은 살짝 느리고 어렵게!
   const FLIP_DAMPING = 9.0;
-  const MAX_HP = 3;
+  const MAX_HP = 1; // 원코인(1-heart) 모드!
 
   // Easy: ~3분 완주 (평균 ~375px/s 기준 약 68,000px)
   // Normal: ~5분 완주 (평균 ~465px/s 기준 약 140,000px)
@@ -1596,8 +1596,8 @@
       hearts: [],
       dropOffset: 0,
       drops: [], // { startX, amount } massive cliff drop steps!
-      heartTargets: [Math.floor(COURSE_LENGTH[diff] * 0.42), Math.floor(COURSE_LENGTH[diff] * 0.72)],
-      heartSpawned: [false, false],
+      heartTargets: [],
+      heartSpawned: [],
       icePatches: [],
       bgProps: [] // tree, bgHouse, bear
     };
@@ -1737,16 +1737,7 @@
         const launchY = getBaseSlopeY(launchX) - rampH;
         const landingDist = placeRampCoinArc(rampObj, launchX, launchY, rampVx, mBoost);
 
-        // Mid/late-course sneaky HEART trap right past ramp lip!
-        for (let hi = 0; hi < world.heartTargets.length; hi++) {
-          if (!world.heartSpawned[hi] && cursor >= world.heartTargets[hi]) {
-            world.heartSpawned[hi] = true;
-            const hx = launchX + 75;
-            const hy = getBaseSlopeY(hx) - 24;
-            world.hearts.push({ id: world.idCounter++, x: hx, y: hy, got: false });
-            break;
-          }
-        }
+        // (1-heart one-coin mode: mid-course heart pickups removed)
 
         if (Math.random() < (diff === 'easy' ? 0.44 : 0.66)) {
           const gapW = (diff === 'easy' ? 110 : 140) + tier * 38 + Math.random() * 35;
@@ -3058,25 +3049,7 @@
       }
     }
 
-    // Collect sneaky Heart pickups (+1 HP up to MAX_HP)
-    for (const h of world.hearts) {
-      if (h.got) continue;
-      const dx = player.x - h.x;
-      const dy = (player.y - 22) - h.y;
-      if (dx * dx + dy * dy < 36 * 36) {
-        h.got = true;
-        if (player.hp < MAX_HP) {
-          player.hp += 1;
-          addPopup(h.x, h.y - 34, '하트 회복! +1 HP', '#ff595e');
-        } else {
-          player.score += 150;
-          player.bonusScoreTotal += 150;
-          addPopup(h.x, h.y - 34, '풀피 보너스! +150', '#ffd93d');
-        }
-        sfxClear();
-        spawnParticles(h.x, h.y, 14, '#ff595e', 140);
-      }
-    }
+    // (1-heart one-coin mode: heart pickup collection removed)
 
     // Collect plump round coins (+5 base, with floating popup!)
     for (const c of world.coins) {
@@ -3891,19 +3864,7 @@
         ctx.fillRect(pw.x - 8, py - 3, 16, 6);
       }
     }
-    // Draw sneaky Heart pickups (+1 HP)
-    for (const h of world.hearts) {
-      if (h.got || h.x < camera.x - 160 || h.x > camera.x + viewW / camera.zoom + 160) continue;
-      const bob = Math.sin(animTick * 5 + h.id) * 4;
-      const hy = h.y + bob;
-      ctx.fillStyle = '#ff2e43';
-      ctx.fillRect(h.x - 10, hy - 8, 9, 9);
-      ctx.fillRect(h.x + 1, hy - 8, 9, 9);
-      ctx.fillRect(h.x - 8, hy, 16, 7);
-      ctx.fillRect(h.x - 4, hy + 7, 8, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(h.x - 7, hy - 6, 3, 3);
-    }
+    // (1-heart one-coin mode: heart pickup rendering removed)
   }
 
   function drawSnowboarder() {
