@@ -1446,6 +1446,65 @@ select {
   box-shadow: 3px 3px 0 #000;
 }
 
+.title-test-fab {
+  background: #c084fc;
+  color: #111;
+  font-size: 11px;
+  padding: 7px 10px;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 #000;
+}
+
+.test-hud-bar {
+  pointer-events: auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(88, 28, 135, 0.85);
+  border: 2px solid #e9d5ff;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: #fff;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.test-invuln-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.test-invuln-label input {
+  width: 15px;
+  height: 15px;
+  accent-color: #ffd93d;
+}
+
+.test-mini-btn {
+  font-family: inherit;
+  font-size: 10px;
+  padding: 2px 6px;
+  background: #ffd93d;
+  color: #111;
+  border: 1px solid #fff;
+  cursor: pointer;
+}
+
+.test-tip {
+  font-size: 9px;
+  color: #e9d5ff;
+  white-space: nowrap;
+}
+
+.prog-track.scrubbable {
+  pointer-events: auto;
+  cursor: ew-resize;
+  border-color: #e9d5ff;
+  box-shadow: 0 0 8px rgba(192, 132, 252, 0.7);
+}
+
 .lb-del-btn {
   font-family: inherit;
   font-size: 10px;
