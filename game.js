@@ -2237,7 +2237,11 @@
 
   async function loadAdminPlayLogs() {
     const listEl = document.getElementById('admin-logs-list');
-    if (!listEl || !sb || !isAdminUser()) return;
+    if (!listEl) return;
+    if (!sb || !isAdminUser()) {
+      listEl.innerHTML = '<li><div class="admin-log-meta">관리자 계정(hyt1218@gmail.com) 로그인이 필요합니다.</div></li>';
+      return;
+    }
     listEl.innerHTML = '<li><div class="admin-log-meta">불러오는 중...</div></li>';
     const { data, error } = await sb
       .from('play_logs')
@@ -2245,7 +2249,8 @@
       .order('created_at', { ascending: false })
       .limit(50);
     if (error || !data) {
-      listEl.innerHTML = '<li><div class="admin-log-meta">불러오기 실패 (관리자 로그인 확인)</div></li>';
+      const msg = error && error.message ? ` (${escapeHtml(error.message)})` : '';
+      listEl.innerHTML = `<li><div class="admin-log-meta">불러오기 실패${msg} — 새로고침 또는 재로그인해 주세요.</div></li>`;
       return;
     }
     if (!data.length) {
@@ -2304,7 +2309,7 @@
             const ok = await deleteLeaderboardScore(entry.id);
             if (ok) {
               const curTab = lbTabNormal && lbTabNormal.classList.contains('active') ? 'normal' : 'easy';
-              const updated = await loadLeaderboard(curTab);
+              const updated = await fetchLeaderboard(curTab);
               renderLeaderboard(updated, highlightId);
             }
           });
@@ -2732,7 +2737,9 @@
       if (lbRankingPane) lbRankingPane.classList.remove('hidden');
       if (lbCommunityPane) lbCommunityPane.classList.add('hidden');
       if (lbTitle) lbTitle.textContent = selectedDiff === 'easy' ? '랭킹 (이지)' : '랭킹 (노말)';
-      const list = await loadLeaderboard(selectedDiff);
+      if (lbMyRank) lbMyRank.textContent = '';
+      if (leaderboardList) leaderboardList.innerHTML = '<li><span class="lb-rank">...</span><span class="lb-name">불러오는 중</span><span class="lb-score"></span></li>';
+      const list = await fetchLeaderboard(selectedDiff);
       renderLeaderboard(list, null);
     });
   }
