@@ -811,7 +811,7 @@
   let tutOnJump = null;
   let tutSlowTimer = 0; // Slow-motion window so player times their own jump!
   let tutLiveTarget = null; // { x, y, r, endX, timer, isLanding } for non-blocking live tip!
-  let tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false };
+  let tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false };
   const TUT_STORAGE_KEY = 'slope_ski_tutorial_done';
   let burnBorderEl = document.getElementById('burn-border');
   let ghostData = null; // { name, x, yOff, angle, hit, score, skinId, replay: [...] }
@@ -1601,7 +1601,7 @@
       diff,
       slopeRate: diff === 'easy' ? 0.21 : 0.25,
       finishX: COURSE_LENGTH[diff],
-      nextFeatureX: 5400,
+      nextFeatureX: 6400,
       nextBgX: -220,
       idCounter: 1,
       gaps: [],
@@ -1660,7 +1660,18 @@
       got: false
     });
 
-    streamWorldAhead(6200);
+    // Teaching rideable cabin roof (auto-bounce!)
+    world.obstacles.push({
+      id: world.idCounter++,
+      type: 'house',
+      x: 5650,
+      w: 96,
+      h: 62,
+      hit: false,
+      cleared: false
+    });
+
+    streamWorldAhead(6600);
   }
 
   function isOverCliffDrop(x) {
@@ -2173,10 +2184,10 @@
 
     // First-time interactive tutorial (center jump -> left backflip -> right frontflip)
     if (!testMode && localStorage.getItem(TUT_STORAGE_KEY) !== '1') {
-      tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false };
+      tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false };
       startTutorialIntro();
     } else {
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true };
     }
   }
 
@@ -2201,18 +2212,19 @@
     tutLiveTarget = null;
   }
 
-  function showLiveTutorialTip(badge, title, desc, circleTarget, endX, isLanding) {
+  function showLiveTutorialTip(badge, title, desc, circleTarget, stopX, isLanding) {
     const ov = document.getElementById('tutorial-overlay');
     if (!ov) return;
     tutActive = true;
-    paused = false; // NEVER pause! Flow smoothly in slow-motion!
-    tutSlowTimer = isLanding ? 2.8 : 4.2;
+    paused = false; // Slow-mo flow — freezes ONLY at stopX if player still hasn't jumped!
+    tutSlowTimer = isLanding ? 2.8 : 99;
     tutLiveTarget = {
       x: circleTarget.x,
       y: circleTarget.y,
       r: circleTarget.r || 68,
-      endX: endX || (circleTarget.x + 120),
-      timer: isLanding ? 2.6 : 4.0,
+      stopX: stopX || (circleTarget.x - 42),
+      waiting: false,
+      timer: isLanding ? 2.6 : 99,
       isLanding: !!isLanding
     };
     document.getElementById('tut-badge').textContent = badge;
@@ -2225,10 +2237,12 @@
     ov.classList.remove('hidden');
 
     const btnSkip = document.getElementById('btn-tut-skip');
-    btnSkip.onclick = () => {
+    btnSkip.onclick = (e) => {
+      e.stopPropagation();
       dismissLiveTutorialTip();
       tutSlowTimer = 0;
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
+      paused = false;
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true };
       localStorage.setItem(TUT_STORAGE_KEY, '1');
     };
     updateLiveTutorialCircle();
@@ -2269,23 +2283,27 @@
     document.getElementById('tut-spot-right').classList.toggle('hidden', spot !== 'right');
     const circleEl = document.getElementById('tut-circle');
     if (circleEl) circleEl.classList.add('hidden');
-    const btnNext = document.getElementById('btn-tut-next');
     const btnSkip = document.getElementById('btn-tut-skip');
-    btnNext.textContent = '확인 / 계속';
+    const tapHint = document.getElementById('tut-tap-hint');
+    if (tapHint) tapHint.textContent = '화면을 눌러 다음으로 넘어가세요';
     ov.classList.remove('hidden');
 
-    btnNext.onclick = () => {
+    ov.onclick = (e) => {
+      if (e.target === btnSkip) return;
+      ov.onclick = null;
       ov.classList.add('hidden');
       tutActive = false;
       paused = false;
       if (onNext) onNext();
     };
-    btnSkip.onclick = () => {
+    btnSkip.onclick = (e) => {
+      e.stopPropagation();
+      ov.onclick = null;
       ov.classList.add('hidden');
       tutActive = false;
       tutSlowTimer = 0;
       paused = false;
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true };
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true };
       localStorage.setItem(TUT_STORAGE_KEY, '1');
     };
   }
@@ -2319,6 +2337,9 @@
   }
 
   async function endGame(cleared) {
+    dismissLiveTutorialTip();
+    tutSlowTimer = 0;
+    paused = false;
     state = 'gameover';
     bgmStep = 0;
     if (soundOn) startBGM();
@@ -2671,10 +2692,15 @@
   }
 
   function triggerJump() {
-    if (state !== 'playing' || !player || !player.onGround) return;
-    if (tutLiveTarget && !tutLiveTarget.isLanding) {
+    if (tutLiveTarget && tutLiveTarget.waiting) {
+      // Player jumped while waiting right at the safe takeoff spot — resume & jump!
+      paused = false;
+      dismissLiveTutorialTip();
+      tutSlowTimer = 0.45;
+    } else if (tutLiveTarget && !tutLiveTarget.isLanding) {
       dismissLiveTutorialTip(); // Pressing jump clears the live tip seamlessly!
     }
+    if (state !== 'playing' || !player || !player.onGround) return;
     if (tutSlowTimer > 0.45) tutSlowTimer = 0.45; // Smooth return after player times jump!
     const ramp = getRampAt(player.x);
     if (ramp) {
@@ -3233,32 +3259,35 @@
       let gLabel = '프런트!';
 
       // 1. Climb jump ramps pixel-for-pixel & execute optimal flips (Frontflip x1/x2/x3 when air allows!)
+      // Use stable canonical ramp speed so jumping/following gaps NEVER causes "벅벅벅" jitter!
+      let rampActive = false;
       for (const r of world.ramps) {
         const launchX = r.x + r.w;
         if (gx >= r.x && gx <= launchX) {
           const t = (gx - r.x) / r.w;
           gDy = r.h * t;
           gAngle = getSlopeAngle(gx) - Math.atan2(r.h, r.w);
+          rampActive = true;
         } else if (gx > launchX) {
           const mGrav = getMapGrav();
           const mBoost = (r.boost || RAMP_BOOST) * getMapJumpScale();
-          const rvx = ghostSpeed * (r.speedBoost || 1.05);
-          const ft = (gx - launchX) / Math.max(100, rvx);
+          const rvx = BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * (r.speedBoost || 1.05);
+          const ft = (gx - launchX) / Math.max(180, rvx);
           const totalT = (2 * Math.abs(mBoost)) / mGrav;
-          if (ft < totalT * 1.15) {
+          if (ft < totalT * 1.12) {
             const arc = r.h - (mBoost * ft + 0.5 * mGrav * ft * ft);
             if (arc > gDy) {
               gDy = arc;
+              rampActive = true;
               const u = Math.min(1, ft / Math.max(0.1, totalT));
-              // Choose optimal flip count: prefer FRONTFLIP (+100), fall back to BACKFLIP (+50) on short hops
               const maxFrontFlips = Math.floor((totalT * FRONTFLIP_SPEED) / (Math.PI * 1.9));
               const maxBackFlips = Math.floor((totalT * BACKFLIP_SPEED) / (Math.PI * 1.9));
               if (maxFrontFlips >= 1) {
                 const flips = Math.min(r.tier || 1, maxFrontFlips);
-                gAngle = getSlopeAngle(gx) + u * Math.PI * 2 * flips; // positive = frontflip!
+                gAngle = getSlopeAngle(gx) + u * Math.PI * 2 * flips;
                 gLabel = `프런트 x${flips}`;
               } else if (maxBackFlips >= 1) {
-                gAngle = getSlopeAngle(gx) - u * Math.PI * 2; // negative = backflip!
+                gAngle = getSlopeAngle(gx) - u * Math.PI * 2;
                 gLabel = '백플립!';
               } else {
                 gAngle = getSlopeAngle(gx);
@@ -3269,52 +3298,58 @@
       }
 
       // 2. Smooth cliff glide with multiple frontflips on massive drops!
-      if (world.drops) {
+      if (!rampActive && world.drops) {
         for (const d of world.drops) {
           if (gx >= d.startX && gx <= d.startX + 760) {
             const u = (gx - d.startX) / 760;
             const dropArc = d.amount * (1 - u * u);
             if (dropArc > gDy) {
               gDy = dropArc;
-              gAngle = getSlopeAngle(gx) + u * Math.PI * 6; // 3 crisp frontflips!
+              rampActive = true;
+              gAngle = getSlopeAngle(gx) + u * Math.PI * 6;
               gLabel = '프런트 x3';
             }
           }
         }
       }
 
-      // 3. Hop cleanly over obstacles & gaps (with quick backflip if plenty of air)
-      for (const o of world.obstacles) {
-        const mid = o.x + o.w * 0.5;
-        const span = Math.max(150, o.w * 2.2);
-        const dist = Math.abs(gx - mid);
-        if (dist < span) {
-          const u = 1 - dist / span;
-          const hop = Math.sin(u * Math.PI * 0.5) * (o.h + 52);
-          if (hop > gDy) {
-            gDy = hop;
-            const airT = (span * 2) / Math.max(160, ghostSpeed);
-            if (airT * BACKFLIP_SPEED >= Math.PI * 1.9) {
-              gAngle = getSlopeAngle(gx) - ((gx - (mid - span)) / (span * 2)) * Math.PI * 2;
-              gLabel = '백플립!';
+      // 3. Hop cleanly over obstacles & gaps ONLY when not already airborne from a ramp/cliff!
+      if (!rampActive) {
+        for (const o of world.obstacles) {
+          const mid = o.x + o.w * 0.5;
+          const span = Math.max(150, o.w * 2.2);
+          const dist = Math.abs(gx - mid);
+          if (dist < span) {
+            const u = 1 - dist / span;
+            const hop = Math.sin(u * Math.PI * 0.5) * (o.h + 52);
+            if (hop > gDy) {
+              gDy = hop;
+              const airT = (span * 2) / Math.max(180, ghostSpeed);
+              if (airT * BACKFLIP_SPEED >= Math.PI * 1.9) {
+                gAngle = getSlopeAngle(gx) - ((gx - (mid - span)) / (span * 2)) * Math.PI * 2;
+                gLabel = '백플립!';
+              }
             }
           }
         }
-      }
-      for (const gp of world.gaps) {
-        const mid = gp.x + gp.w * 0.5;
-        const span = gp.w * 0.85 + 90;
-        const dist = Math.abs(gx - mid);
-        if (dist < span) {
-          const u = 1 - dist / span;
-          const hop = Math.sin(u * Math.PI * 0.5) * 110;
-          if (hop > gDy) gDy = hop;
+        for (const gp of world.gaps) {
+          const mid = gp.x + gp.w * 0.5;
+          const span = gp.w * 0.85 + 90;
+          const dist = Math.abs(gx - mid);
+          if (dist < span) {
+            const u = 1 - dist / span;
+            const hop = Math.sin(u * Math.PI * 0.5) * 110;
+            if (hop > gDy) gDy = hop;
+          }
         }
       }
-      ghostData.dy = gDy;
-      ghostData.angle = gAngle;
+      // Smoothly filter dy and angle so ghost NEVER jitters between ramp/gap transitions!
+      if (typeof ghostData.dy !== 'number') ghostData.dy = 0;
+      if (typeof ghostData.angle !== 'number') ghostData.angle = gAngle;
+      ghostData.dy += (gDy - ghostData.dy) * (1 - Math.exp(-16 * dt));
+      ghostData.angle += (gAngle - ghostData.angle) * (1 - Math.exp(-12 * dt));
       ghostData.hit = false;
-      ghostData.tip = gDy > 24 ? gLabel : '';
+      ghostData.tip = ghostData.dy > 24 ? gLabel : '';
     }
 
     // Track rainbow/skin trail
@@ -3724,14 +3759,39 @@
         const hBelow = getBaseSlopeY(player.x) - player.y;
         if (hBelow > 30 && hBelow < 220) {
           tutFlags.landShown = true;
-          localStorage.setItem(TUT_STORAGE_KEY, '1');
-          showTutorialStep(
-            '실전 6/6 · 착지 주의!',
+          showLiveTutorialTip(
+            '실전 6/8 · 착지 주의!',
             '좌우로 보드 각도 맞추기!',
-            '착지 직전이에요! 좌/우를 눌러 보드가 지면과 평행하게 닿아야 합니다. 거꾸로 뒤집혀 착지하거나 장애물에 충돌하면 게임이 끝나요!',
-            null,
-            null,
+            '착지 직전이에요! 좌/우를 눌러 보드가 지면과 평행하게 닿게 하세요. 거꾸로 착지하거나 장애물에 박으면 게임 끝!',
             { x: player.x, y: player.y - 20, r: 68 },
+            player.x + 200,
+            true
+          );
+        }
+      } else if (tutFlags.landShown && !tutFlags.itemShown) {
+        const npw = world.powerups.find((pw) => !pw.got && pw.x > player.x && pw.x - player.x < 190);
+        if (npw) {
+          tutFlags.itemShown = true;
+          showLiveTutorialTip(
+            '실전 7/8 · 아이템',
+            '보호막 & 무지개 대시!',
+            '파란 보호막 물약은 1회 무적! 무지개 아이템은 10초 동안 2배 광속 질주 + 무적입니다!',
+            { x: npw.x, y: npw.y, r: 62 },
+            npw.x + 120,
+            true
+          );
+        }
+      } else if (tutFlags.itemShown && !tutFlags.roofShown) {
+        const nh = world.obstacles.find((o) => o.type === 'house' && o.x > player.x && o.x - player.x < 210);
+        if (nh) {
+          tutFlags.roofShown = true;
+          localStorage.setItem(TUT_STORAGE_KEY, '1');
+          showLiveTutorialTip(
+            '실전 8/8 · 집 지붕',
+            '지붕은 자동 점프!',
+            '집 지붕 위를 밟으면 자동으로 크게 다시 점프됩니다! 후반 연속 집 지붕을 밟아 날아보세요!',
+            { x: nh.x + nh.w * 0.5, y: getBaseSlopeY(nh.x + nh.w * 0.5) - nh.h, r: 78 },
+            nh.x - 36,
             false
           );
         }
@@ -4734,15 +4794,28 @@
         endGame(true);
       }
     } else if (tutSlowTimer > 0 && state === 'playing' && !paused) {
-      tutSlowTimer = Math.max(0, tutSlowTimer - rawDt);
-      if (tutLiveTarget) {
-        tutLiveTarget.timer -= rawDt;
+      if (tutLiveTarget && !tutLiveTarget.isLanding) {
         updateLiveTutorialCircle();
-        if (tutLiveTarget.timer <= 0 || (!tutLiveTarget.isLanding && player && player.x > tutLiveTarget.endX)) {
-          dismissLiveTutorialTip();
+        // If player still hasn't jumped by stopX, freeze safely RIGHT BEFORE the hazard and wait for Jump!
+        if (player && player.x >= tutLiveTarget.stopX && !tutLiveTarget.waiting) {
+          tutLiveTarget.waiting = true;
+          paused = true;
+          draw();
+          requestAnimationFrame(loop);
+          return;
         }
+        update(rawDt * 0.28);
+      } else {
+        tutSlowTimer = Math.max(0, tutSlowTimer - rawDt);
+        if (tutLiveTarget) {
+          tutLiveTarget.timer -= rawDt;
+          updateLiveTutorialCircle();
+          if (tutLiveTarget.timer <= 0) dismissLiveTutorialTip();
+        }
+        update(rawDt * 0.28);
       }
-      update(rawDt * 0.28);
+    } else if (tutLiveTarget && tutLiveTarget.waiting && state === 'playing') {
+      updateLiveTutorialCircle();
     } else {
       if (tutLiveTarget && state === 'playing' && !paused) {
         dismissLiveTutorialTip();
