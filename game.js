@@ -2265,7 +2265,9 @@
 
   function showTutorialStep(badge, title, desc, spot, onNext, circleTarget, requireJump) {
     if (circleTarget) {
-      showLiveTutorialTip(badge, title, desc, circleTarget, circleTarget.x + 120, !requireJump);
+      // ALWAYS stop safely BEFORE the hazard's front edge (never behind it!)
+      const safeStopX = Math.max(player.x + 10, circleTarget.x - Math.max(46, circleTarget.r || 56) - 18);
+      showLiveTutorialTip(badge, title, desc, circleTarget, safeStopX, !requireJump);
       return;
     }
     const ov = document.getElementById('tutorial-overlay');
@@ -4798,8 +4800,11 @@
         updateLiveTutorialCircle();
         // If player still hasn't jumped by stopX, freeze safely RIGHT BEFORE the hazard and wait for Jump!
         if (player && player.x >= tutLiveTarget.stopX && !tutLiveTarget.waiting) {
+          player.x = tutLiveTarget.stopX;
+          player.y = Math.min(player.y, getBaseSlopeY(player.x));
           tutLiveTarget.waiting = true;
           paused = true;
+          updateLiveTutorialCircle();
           draw();
           requestAnimationFrame(loop);
           return;
