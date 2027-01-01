@@ -1329,15 +1329,18 @@
     }
   }
 
-  // Unlock Web Audio on first user interaction so Title / Map Preview BGM plays right away!
+  // Try starting BGM immediately on load, plus unlock on first touch/click/key (browser autoplay policy)
+  try { startBGM(); } catch (_) {}
   const unlockBgmOnce = () => {
     if (!soundOn) return;
     ensureAudio();
     startBGM();
     window.removeEventListener('pointerdown', unlockBgmOnce);
+    window.removeEventListener('touchstart', unlockBgmOnce);
     window.removeEventListener('keydown', unlockBgmOnce);
   };
   window.addEventListener('pointerdown', unlockBgmOnce, { passive: true });
+  window.addEventListener('touchstart', unlockBgmOnce, { passive: true });
   window.addEventListener('keydown', unlockBgmOnce, { passive: true });
 
   // --- Resize ---
@@ -3326,32 +3329,40 @@
       }
 
       // 3. Hop cleanly over obstacles & gaps ONLY when not already airborne from a ramp/cliff!
+      // Use a crisp parabolic hop with NO ground-skimming pre-spin before takeoff!
       if (!rampActive) {
         for (const o of world.obstacles) {
           const mid = o.x + o.w * 0.5;
-          const span = Math.max(150, o.w * 2.2);
-          const dist = Math.abs(gx - mid);
-          if (dist < span) {
-            const u = 1 - dist / span;
-            const hop = Math.sin(u * Math.PI * 0.5) * (o.h + 52);
+          const span = Math.max(96, o.w * 1.15);
+          const dist = gx - (mid - span);
+          const totalSpan = span * 2;
+          if (dist > 0 && dist < totalSpan) {
+            const p = dist / totalSpan; // 0 -> 1 cleanly across the hop!
+            const hop = 4 * p * (1 - p) * (o.h + 52);
             if (hop > gDy) {
               gDy = hop;
-              const airT = (span * 2) / Math.max(180, ghostSpeed);
-              if (airT * BACKFLIP_SPEED >= Math.PI * 1.9) {
-                gAngle = getSlopeAngle(gx) - ((gx - (mid - span)) / (span * 2)) * Math.PI * 2;
+              if (p > 0.14 && p < 0.86) {
+                const spinP = (p - 0.14) / 0.72;
+                gAngle = getSlopeAngle(gx) - spinP * Math.PI * 2; // Clean single airborne backflip!
                 gLabel = '백플립!';
+              } else {
+                gAngle = getSlopeAngle(gx);
               }
             }
           }
         }
         for (const gp of world.gaps) {
           const mid = gp.x + gp.w * 0.5;
-          const span = gp.w * 0.85 + 90;
-          const dist = Math.abs(gx - mid);
-          if (dist < span) {
-            const u = 1 - dist / span;
-            const hop = Math.sin(u * Math.PI * 0.5) * 110;
-            if (hop > gDy) gDy = hop;
+          const span = gp.w * 0.62 + 56;
+          const dist = gx - (mid - span);
+          const totalSpan = span * 2;
+          if (dist > 0 && dist < totalSpan) {
+            const p = dist / totalSpan;
+            const hop = 4 * p * (1 - p) * 112;
+            if (hop > gDy) {
+              gDy = hop;
+              gAngle = getSlopeAngle(gx);
+            }
           }
         }
       }
@@ -3837,6 +3848,26 @@
             );
           }
         }
+        // Show "이제 직접 해 보세요!" completion card after passing the final tutorial house!
+        if (tutFlags.roofShown && !tutFlags.doneCardShown && !tutActive) {
+          const hPassed = world.obstacles.find((o) => o.type === 'house' && o.x + o.w + 180 < player.x);
+          if (hPassed) {
+            tutFlags.doneCardShown = true;
+            showTutorialStep(
+              '튜토리얼 완료!',
+              '이제 직접 해 보세요!',
+              '모든 조작을 익혔어요! 화면을 누르면 처음부터 실전 주행을 시작합니다.',
+              null,
+              () => {
+                localStorage.setItem(TUT_STORAGE_KEY, '1');
+                testMode = false;
+                startGame(difficulty);
+              },
+              null,
+              false
+            );
+          }
+        }
       }
     }
   }
@@ -4106,8 +4137,8 @@
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1] + 26);
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1] + 26);
-      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 1800);
-      ctx.lineTo(pts[0][0], pts[0][1] + 1800);
+      ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1] + 4200);
+      ctx.lineTo(pts[0][0], pts[0][1] + 4200);
       ctx.closePath();
       ctx.fill();
 
@@ -4142,7 +4173,7 @@
     for (const g of sortedGaps) {
       const ly = getBaseSlopeY(g.x);
       const ry = getBaseSlopeY(g.x + g.w);
-      const deepBottom = 1800;
+      const deepBottom = 4200;
       const gt = g.type || 'crevasse';
       if (gt === 'hotspring') {
         const wGrad = ctx.createLinearGradient(0, Math.min(ly, ry), 0, Math.max(ly, ry) + 520);
