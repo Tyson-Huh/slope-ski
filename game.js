@@ -811,7 +811,7 @@
   let tutOnJump = null;
   let tutSlowTimer = 0; // Slow-motion window so player times their own jump!
   let tutLiveTarget = null; // { x, y, r, endX, timer, isLanding } for non-blocking live tip!
-  let tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false };
+  let tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false, doneCardShown: false };
   const TUT_STORAGE_KEY = 'slope_ski_tutorial_done';
   let burnBorderEl = document.getElementById('burn-border');
   let ghostData = null; // { name, x, yOff, angle, hit, score, skinId, replay: [...] }
@@ -2187,10 +2187,10 @@
 
     // First-time interactive tutorial (center jump -> left backflip -> right frontflip)
     if (!testMode && localStorage.getItem(TUT_STORAGE_KEY) !== '1') {
-      tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false };
+      tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false, doneCardShown: false };
       startTutorialIntro();
     } else {
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true };
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true, doneCardShown: true };
     }
   }
 
@@ -2246,7 +2246,7 @@
       dismissLiveTutorialTip();
       tutSlowTimer = 0;
       paused = false;
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true };
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true, doneCardShown: true };
       localStorage.setItem(TUT_STORAGE_KEY, '1');
     };
     updateLiveTutorialCircle();
@@ -2310,7 +2310,7 @@
       tutActive = false;
       tutSlowTimer = 0;
       paused = false;
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true };
+      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true, doneCardShown: true };
       localStorage.setItem(TUT_STORAGE_KEY, '1');
     };
   }
@@ -3366,32 +3366,11 @@
           }
         }
       }
-      // Snap dy on cliff lip crossing so ghost NEVER dips to canyon floor and shoots back up!
-      if (typeof ghostData.dy !== 'number') ghostData.dy = 0;
-      if (typeof ghostData.angle !== 'number') ghostData.angle = gAngle;
-      if (justCrossedCliff) {
-        ghostData.dy = gDy;
-        ghostData.angle = gAngle;
-      } else if (onRampSurface) {
-        ghostData.dy = gDy;
-        let diffR = gAngle - ghostData.angle;
-        while (diffR > Math.PI) diffR -= Math.PI * 2;
-        while (diffR < -Math.PI) diffR += Math.PI * 2;
-        ghostData.angle += diffR * (1 - Math.exp(-18 * dt));
-      } else {
-        ghostData.dy += (gDy - ghostData.dy) * (1 - Math.exp(-16 * dt));
-        if (!rampActive && gDy <= 4) {
-          const slp = getSlopeAngle(gx);
-          let diffA = slp - ghostData.angle;
-          while (diffA > Math.PI) diffA -= Math.PI * 2;
-          while (diffA < -Math.PI) diffA += Math.PI * 2;
-          ghostData.angle += diffA * (1 - Math.exp(-18 * dt));
-        } else {
-          ghostData.angle += (gAngle - ghostData.angle) * (1 - Math.exp(-14 * dt));
-        }
-      }
+      // STATELESS ghost height & angle — mathematically IMPOSSIBLE to unwind or spin on the ground!
+      ghostData.dy = gDy;
+      ghostData.angle = gAngle;
       ghostData.hit = false;
-      ghostData.tip = ghostData.dy > 24 ? gLabel : '';
+      ghostData.tip = gDy > 24 ? gLabel : '';
     }
 
     // Track rainbow/skin trail
@@ -3836,7 +3815,6 @@
           const nh = world.obstacles.find((o) => o.type === 'house' && o.x > player.x && o.x - player.x < 280);
           if (nh) {
             tutFlags.roofShown = true;
-            localStorage.setItem(TUT_STORAGE_KEY, '1');
             showLiveTutorialTip(
               '실전 8/8 · 집 지붕',
               '지붕은 자동 점프!',
@@ -3848,8 +3826,8 @@
             );
           }
         }
-        // Show "이제 직접 해 보세요!" completion card after passing the final tutorial house!
-        if (tutFlags.roofShown && !tutFlags.doneCardShown && !tutActive) {
+        // Only show "이제 직접 해 보세요!" completion card during an ACTIVE tutorial (never in a real game!)
+        if (localStorage.getItem(TUT_STORAGE_KEY) !== '1' && tutFlags.roofShown && !tutFlags.doneCardShown && !tutActive) {
           const hPassed = world.obstacles.find((o) => o.type === 'house' && o.x + o.w + 180 < player.x);
           if (hPassed) {
             tutFlags.doneCardShown = true;
