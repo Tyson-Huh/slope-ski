@@ -1638,8 +1638,21 @@ select {
   pointer-events: auto;
 }
 
-.tut-overlay.nonblocking .tut-next-btn {
+.tut-overlay.nonblocking .tut-tap-hint {
   display: none;
+}
+
+.tut-tap-hint {
+  font-size: 11px;
+  color: var(--accent-cyan);
+  margin-top: 8px;
+  letter-spacing: 0.5px;
+  animation: tutBlink 1.1s infinite alternate ease-in-out;
+}
+
+@keyframes tutBlink {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
 
 .tut-spot {
