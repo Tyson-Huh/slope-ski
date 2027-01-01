@@ -2090,6 +2090,7 @@
       bonusScoreTotal: 0,
       combo: 0,
       iceBoostTimer: 0,
+      iceStacks: 0, // Permanent cumulative speed bonus from each ice patch (+8% each)!
       iceShield: false,
       rainbowTimer: 0,
       dead: false,
@@ -3166,27 +3167,35 @@
     if (player.rainbowTimer > 0) player.rainbowTimer = Math.max(0, player.rainbowTimer - dt);
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
 
-    // Check ice boost strips when on ground
+    // Check ice boost strips when on ground — each strip PERMANENTLY boosts run speed (+8%, max 18 stacks)!
+    // Early game: step on ice for big speed-score gains. Late game: jump over ice to avoid uncontrollable speed!
     let onIce = false;
     if (player.onGround) {
       for (const ic of world.icePatches) {
         if (player.x >= ic.x && player.x <= ic.x + ic.w) {
           onIce = true;
-          if (player.iceBoostTimer <= 0.1) sfxIce();
-          player.iceBoostTimer = 0.75;
+          if (!ic.boosted) {
+            ic.boosted = true;
+            player.iceStacks = Math.min(18, (player.iceStacks || 0) + 1);
+            player.iceBoostTimer = 0.75;
+            sfxIce();
+            haptic([20]);
+            const pct = player.iceStacks * 8;
+            addPopup(player.x, player.y - 54, `얼음 가속 +${pct}%`, player.iceStacks >= 7 ? '#ff8c42' : '#5ce1e6');
+          }
           break;
         }
       }
     }
 
-    // Progressive speed + slowdown/ice penalty (preserve full momentum while airborne!)
+    // Progressive speed + permanent ice stacks + slowdown/rainbow (preserve full momentum while airborne!)
     const speedMult = getSpeedMultiplier(elapsedTime);
     const fullTargetSpeed = BASE_SPEED[difficulty] * speedMult;
     if (player.onGround) {
-      const iceMult = player.iceBoostTimer > 0 ? 1.28 : 1.0;
+      const permIceMult = 1 + (player.iceStacks || 0) * 0.08;
       const slowMult = player.slowTimer > 0 && player.rainbowTimer <= 0 ? 0.50 : 1.0;
       const rainbowMult = player.rainbowTimer > 0 ? 2.0 : 1.0;
-      const targetSpeed = fullTargetSpeed * slowMult * iceMult * rainbowMult;
+      const targetSpeed = fullTargetSpeed * slowMult * permIceMult * rainbowMult;
       player.vx += (targetSpeed - player.vx) * Math.min(1, dt * 6.0);
       if (onIce && Math.random() < 0.7) {
         particles.push({ x: player.x - 14, y: player.y - 2, vx: -60, vy: -30, size: 4, color: '#8be9fd', life: 0.3 });
