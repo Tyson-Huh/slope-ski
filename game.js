@@ -2058,11 +2058,11 @@
   }
 
   // --- Start / End ---
-  function startGame(diff) {
+  function startGame(diff, forcedMapTheme) {
     ensureAudio();
     difficulty = diff;
-    // Pick next map from shuffled 5-map deck (or user's selected map!)
-    currentMapTheme = pickNextMap();
+    // Pick next map from shuffled 5-map deck (or keep tutorial's exact map when transitioning!)
+    currentMapTheme = (forcedMapTheme && MAP_META[forcedMapTheme]) ? forcedMapTheme : pickNextMap();
     elapsedTime = 0;
     maxSpeedKmh = 0;
     particles = [];
@@ -3255,118 +3255,113 @@
       ]);
     }
 
-    // Update Perfect-Play AI Ghost Guide (adapts directly to the CURRENT procedural map!)
-    // Always chooses FRONTFLIP (+100) when airtime permits, else BACKFLIP (+50), and follows you closely!
+    // Update Rival Ghost (경쟁자 모드: weaves gently ahead/behind so you overtake & battle!)
+    // Strictly enforces the REAL player BACKFLIP_SPEED / FRONTFLIP_SPEED (no impossible fast flips!)
     if (ghostData) {
-      const targetLeadX = player.x + 88;
+      const rivalWave = Math.sin(elapsedTime * 0.45) * 135 + 35; // -100px behind .. +170px ahead!
+      const targetLeadX = player.x + rivalWave;
       const gap = targetLeadX - ghostData.x;
-      const desiredVx = Math.max(player.vx * 0.85, Math.min(player.vx * 1.15, player.vx + gap * 1.65));
-      const prevGx = ghostData.x;
+      const desiredVx = Math.max(player.vx * 0.82, Math.min(player.vx * 1.16, player.vx + gap * 1.1));
       ghostData.x += desiredVx * dt;
-      const ghostSpeed = Math.max(160, desiredVx);
       const gx = ghostData.x;
+      const baseSlopeA = getSlopeAngle(gx);
       let gDy = 0;
-      let gAngle = getSlopeAngle(gx);
-      let gLabel = '프런트!';
-      let justCrossedCliff = false;
-      let onRampSurface = false;
-
-      // 1. Climb jump ramps pixel-for-pixel & execute optimal flips (Frontflip x1/x2/x3 when air allows!)
-      // Use stable canonical ramp speed so jumping/following gaps NEVER causes "벅벅벅" jitter!
+      let gAngle = baseSlopeA;
+      let gLabel = '';
       let rampActive = false;
+
+      // 1. Climb jump ramps pixel-for-pixel & spin ONLY as fast as the REAL player flip speed allows!
       for (const r of world.ramps) {
         const launchX = r.x + r.w;
         if (gx >= r.x && gx <= launchX) {
           const t = (gx - r.x) / r.w;
           gDy = r.h * t;
-          gAngle = getSlopeAngle(gx) - Math.atan2(r.h, r.w);
+          gAngle = baseSlopeA - Math.atan2(r.h, r.w);
           rampActive = true;
-          onRampSurface = true;
         } else if (gx > launchX) {
           const mGrav = getMapGrav();
           const mBoost = (r.boost || RAMP_BOOST) * getMapJumpScale();
-          const rvx = BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * (r.speedBoost || 1.05);
-          const ft = (gx - launchX) / Math.max(180, rvx);
+          const rvx = Math.max(200, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * (r.speedBoost || 1.05));
+          const ft = (gx - launchX) / rvx;
           const totalT = (2 * Math.abs(mBoost)) / mGrav;
-          if (ft < totalT * 1.12) {
+          if (ft < totalT * 1.08) {
             const arc = r.h - (mBoost * ft + 0.5 * mGrav * ft * ft);
             if (arc > gDy) {
               gDy = arc;
               rampActive = true;
               const u = Math.min(1, ft / Math.max(0.1, totalT));
-              const maxFrontFlips = Math.floor((totalT * FRONTFLIP_SPEED) / (Math.PI * 1.9));
-              const maxBackFlips = Math.floor((totalT * BACKFLIP_SPEED) / (Math.PI * 1.9));
+              const maxFrontFlips = Math.floor((totalT * FRONTFLIP_SPEED) / (Math.PI * 2.0));
+              const maxBackFlips = Math.floor((totalT * BACKFLIP_SPEED) / (Math.PI * 2.0));
               if (maxFrontFlips >= 1) {
                 const flips = Math.min(r.tier || 1, maxFrontFlips);
-                gAngle = getSlopeAngle(gx) + u * Math.PI * 2 * flips;
+                gAngle = baseSlopeA + u * Math.PI * 2 * flips;
                 gLabel = `프런트 x${flips}`;
               } else if (maxBackFlips >= 1) {
-                gAngle = getSlopeAngle(gx) - u * Math.PI * 2;
-                gLabel = '백플립!';
+                gAngle = baseSlopeA - u * Math.PI * 2;
+                gLabel = '백플립';
               } else {
-                gAngle = getSlopeAngle(gx);
+                gAngle = baseSlopeA;
               }
             }
           }
         }
       }
 
-      // 2. Smooth cliff glide with multiple frontflips on massive drops!
+      // 2. Smooth cliff glide using real airtime-matched frontflips!
       if (!rampActive && world.drops) {
         for (const d of world.drops) {
           if (gx >= d.startX && gx <= d.startX + 760) {
-            if (prevGx < d.startX) justCrossedCliff = true;
             const u = (gx - d.startX) / 760;
             const dropArc = d.amount * (1 - u * u);
             if (dropArc > gDy) {
               gDy = dropArc;
               rampActive = true;
-              gAngle = getSlopeAngle(gx) + u * Math.PI * 6;
-              gLabel = '프런트 x3';
+              gAngle = baseSlopeA + u * Math.PI * 4; // Clean 2 frontflips at natural speed!
+              gLabel = '프런트 x2';
             }
           }
         }
       }
 
-      // 3. Hop cleanly over obstacles & gaps ONLY when not already airborne from a ramp/cliff!
-      // Use a crisp parabolic hop with NO ground-skimming pre-spin before takeoff!
+      // 3. Clean hop over obstacles & gaps (NO spinning on short hops where player couldn't finish a flip!)
       if (!rampActive) {
         for (const o of world.obstacles) {
           const mid = o.x + o.w * 0.5;
-          const span = Math.max(96, o.w * 1.15);
+          const span = Math.max(88, o.w * 1.15);
           const dist = gx - (mid - span);
           const totalSpan = span * 2;
           if (dist > 0 && dist < totalSpan) {
-            const p = dist / totalSpan; // 0 -> 1 cleanly across the hop!
-            const hop = 4 * p * (1 - p) * (o.h + 52);
+            const p = dist / totalSpan;
+            const hop = 4 * p * (1 - p) * (o.h + 48);
             if (hop > gDy) {
               gDy = hop;
-              if (p > 0.14 && p < 0.86) {
-                const spinP = (p - 0.14) / 0.72;
-                gAngle = getSlopeAngle(gx) - spinP * Math.PI * 2; // Clean single airborne backflip!
-                gLabel = '백플립!';
+              const estAirT = totalSpan / Math.max(220, desiredVx);
+              if (o.type === 'house' && estAirT * BACKFLIP_SPEED >= Math.PI * 2.15 && p > 0.12 && p < 0.88) {
+                const spinP = (p - 0.12) / 0.76;
+                gAngle = baseSlopeA - spinP * Math.PI * 2;
+                gLabel = '백플립';
               } else {
-                gAngle = getSlopeAngle(gx);
+                gAngle = baseSlopeA; // Clean upright jump over regular obstacles!
               }
             }
           }
         }
         for (const gp of world.gaps) {
           const mid = gp.x + gp.w * 0.5;
-          const span = gp.w * 0.62 + 56;
+          const span = gp.w * 0.6 + 52;
           const dist = gx - (mid - span);
           const totalSpan = span * 2;
           if (dist > 0 && dist < totalSpan) {
             const p = dist / totalSpan;
-            const hop = 4 * p * (1 - p) * 112;
+            const hop = 4 * p * (1 - p) * 104;
             if (hop > gDy) {
               gDy = hop;
-              gAngle = getSlopeAngle(gx);
+              gAngle = baseSlopeA;
             }
           }
         }
       }
-      // STATELESS ghost height & angle — mathematically IMPOSSIBLE to unwind or spin on the ground!
+
       ghostData.dy = gDy;
       ghostData.angle = gAngle;
       ghostData.hit = false;
@@ -3820,7 +3815,7 @@
               '지붕은 자동 점프!',
               '집 지붕 위를 밟으면 자동으로 크게 다시 점프됩니다! 후반 연속 집 지붕을 밟아 날아보세요!',
               { x: nh.x + nh.w * 0.5, y: getBaseSlopeY(nh.x + nh.w * 0.5) - nh.h, r: 78 },
-              nh.x - 36,
+              nh.x - 115,
               false,
               false
             );
@@ -3839,7 +3834,7 @@
               () => {
                 localStorage.setItem(TUT_STORAGE_KEY, '1');
                 testMode = false;
-                startGame(difficulty);
+                startGame(difficulty, currentMapTheme);
               },
               null,
               false
@@ -4706,8 +4701,8 @@
         ctx.scale(1.12, 1.12);
         drawSkinCharacter(ctx, ghostSkin, Math.sin(animTick * 14) * 2);
         ctx.restore();
-        // Floating crown & dynamic move hint above Perfect-Play Ghost!
-        const tag = ghostData.tip ? `👑 퍼펙트 (${ghostData.tip})` : `👑 퍼펙트`;
+        // Floating crown & label above Rival Ghost!
+        const tag = ghostData.tip ? `👑 경쟁자 (${ghostData.tip})` : `👑 경쟁자`;
         ctx.save();
         ctx.globalAlpha = 0.9;
         ctx.font = 'bold 12px Galmuri11, monospace';
