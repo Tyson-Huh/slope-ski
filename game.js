@@ -1760,9 +1760,10 @@
       const cursor = world.nextFeatureX;
       // True downhill flight time is MUCH longer than flat ground (ground falls away beneath you!).
       // Guarantee enough horizontal distance for a FULL downhill jump + comfortable recovery runway!
-      const estMult = 1 + Math.min(diff === 'easy' ? 0.55 : 0.78, cursor / (COURSE_LENGTH[diff] * 0.92));
+      const progress = Math.min(1, cursor / COURSE_LENGTH[diff]);
+      const estMult = 1 + Math.min(diff === 'easy' ? 0.55 : 1.05, cursor / (COURSE_LENGTH[diff] * 0.88));
       const estVx = Math.max(BASE_SPEED[diff] * estMult, player ? player.vx : BASE_SPEED[diff]);
-      const safeRunway = Math.max(760, estVx * (diff === 'easy' ? 2.25 : 1.95));
+      const safeRunway = Math.max(760, estVx * (diff === 'easy' ? 2.25 : 2.02));
       const roll = Math.random();
 
       if (roll < 0.30) {
@@ -1863,12 +1864,68 @@
           y: getBaseSlopeY(cursor + w * 0.5) - h - 56,
           got: false
         });
-        // Occasional ice boost strip between obstacles (only when safe runway permits!)
-        if (Math.random() < 0.34 && safeRunway > 480) {
+
+        // Late-game rooftop parkour chains (2-3 houses spaced so you bounce roof-to-roof!)
+        let extraClusterW = 0;
+        if (type === 'house' && progress > 0.45 && Math.random() < (0.35 + progress * 0.42)) {
+          const chainCount = progress > 0.70 && Math.random() < 0.55 ? 3 : 2;
+          let prevEnd = cursor + w;
+          const roofStepGap = Math.max(150, Math.min(280, Math.round(estVx * 0.42)));
+          for (let hc = 1; hc < chainCount; hc++) {
+            const hx = prevEnd + roofStepGap;
+            world.obstacles.push({
+              id: world.idCounter++,
+              type: 'house',
+              x: hx,
+              w: 96,
+              h: 62,
+              hit: false,
+              cleared: false
+            });
+            // Guiding coin arc between roofs
+            const midX = (prevEnd + hx) * 0.5;
+            world.coins.push({
+              id: world.idCounter++,
+              x: midX,
+              y: getBaseSlopeY(midX) - 120,
+              got: false
+            });
+            prevEnd = hx + 96;
+          }
+          extraClusterW = prevEnd - (cursor + w);
+        } else if (type !== 'house' && progress > 0.22 && Math.random() < (0.28 + progress * 0.34)) {
+          // Double stacked/tight obstacle pair — rewards sharp timing instead of jumping way too early!
+          const t2Pool = ['gift', 'snowman', 'tree'];
+          const t2 = t2Pool[Math.floor(Math.random() * t2Pool.length)];
+          const w2 = t2 === 'gift' ? 44 : t2 === 'snowman' ? 36 : 38;
+          const h2 = t2 === 'gift' ? 34 : t2 === 'snowman' ? 44 : 52;
+          const pairGap = 48 + Math.floor(Math.random() * 24);
+          const x2 = cursor + w + pairGap;
+          world.obstacles.push({
+            id: world.idCounter++,
+            type: t2,
+            x: x2,
+            w: w2,
+            h: h2,
+            hit: false,
+            cleared: false
+          });
+          world.coins.push({
+            id: world.idCounter++,
+            x: x2 + w2 * 0.5,
+            y: getBaseSlopeY(x2 + w2 * 0.5) - h2 - 58,
+            got: false
+          });
+          extraClusterW = pairGap + w2;
+        }
+
+        // Escalating ice boost strips as progress increases (blazing fast late game!)
+        const iceChance = Math.min(0.72, 0.28 + progress * 0.48);
+        if (Math.random() < iceChance && safeRunway > 460) {
           world.icePatches.push({
             id: world.idCounter++,
-            x: cursor + w + 150,
-            w: 140 + Math.random() * 60
+            x: cursor + w + extraClusterW + 140,
+            w: 145 + progress * 90 + Math.random() * 50
           });
         }
         // Occasional powerup: Ice Potion (1-hit shield) or Rainbow (10s 2x speed + invincible!)
@@ -1883,9 +1940,9 @@
             got: false
           });
         }
-        // Generous downhill-safe spacing so jumping over one obstacle NEVER lands on the next!
+        // Generous downhill-safe spacing after single, paired, or rooftop-chain obstacles (no cheap hits!)
         const extraAir = type === 'house' ? estVx * 0.65 : 0;
-        world.nextFeatureX = cursor + w + extraAir + safeRunway + Math.random() * 240;
+        world.nextFeatureX = cursor + w + extraClusterW + extraAir + safeRunway + Math.random() * 220;
       }
     }
 
@@ -1962,10 +2019,10 @@
     return rotations * basePer + (rotations - 1) * 50;
   }
 
-  // Speed multiplier grows gently over survival time (smooth & playable)
+  // Speed multiplier grows over survival time (Normal gets blazingly fast late-game!)
   function getSpeedMultiplier(t) {
-    const maxExtra = difficulty === 'easy' ? 0.55 : 0.78;
-    const rampSec = difficulty === 'easy' ? 600 : 1000;
+    const maxExtra = difficulty === 'easy' ? 0.55 : 1.05;
+    const rampSec = difficulty === 'easy' ? 600 : 880;
     return 1 + Math.min(maxExtra, (t / rampSec) * maxExtra);
   }
 
@@ -2599,8 +2656,7 @@
     ramp.used = true;
     player.vy = (ramp.boost || RAMP_BOOST) * getMapJumpScale();
     player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime)) * (ramp.speedBoost || 1.05);
-    // Re-align this ramp's uncollected coins to the player's ACTUAL launch speed & trajectory!
-    placeRampCoinArc(ramp, player.x, player.y, player.vx, player.vy);
+    // Keep coins fixed along the canonical ramp trajectory (no mid-jump coin teleport/stutter!)
     player.onGround = false;
     player.angVel = 0;
     player.airAccumAngle = 0;
