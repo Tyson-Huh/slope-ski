@@ -2212,19 +2212,20 @@
     tutLiveTarget = null;
   }
 
-  function showLiveTutorialTip(badge, title, desc, circleTarget, stopX, isLanding) {
+  function showLiveTutorialTip(badge, title, desc, circleTarget, stopX, isLanding, waitForAngle) {
     const ov = document.getElementById('tutorial-overlay');
     if (!ov) return;
     tutActive = true;
-    paused = false; // Slow-mo flow — freezes ONLY at stopX if player still hasn't jumped!
-    tutSlowTimer = isLanding ? 2.8 : 99;
+    paused = false; // Slow-mo flow — freezes ONLY at stopX (or landing angle check) if needed!
+    tutSlowTimer = isLanding && !waitForAngle ? 2.8 : 99;
     tutLiveTarget = {
       x: circleTarget.x,
       y: circleTarget.y,
       r: circleTarget.r || 68,
       stopX: stopX || (circleTarget.x - 42),
       waiting: false,
-      timer: isLanding ? 2.6 : 99,
+      waitForAngle: !!waitForAngle,
+      timer: isLanding && !waitForAngle ? 2.6 : 99,
       isLanding: !!isLanding
     };
     document.getElementById('tut-badge').textContent = badge;
@@ -2263,11 +2264,12 @@
     circleEl.classList.remove('hidden');
   }
 
-  function showTutorialStep(badge, title, desc, spot, onNext, circleTarget, requireJump) {
+  function showTutorialStep(badge, title, desc, spot, onNext, circleTarget, requireJump, overrideStopX) {
     if (circleTarget) {
-      // ALWAYS stop safely BEFORE the hazard's front edge (never behind it!)
-      const safeStopX = Math.max(player.x + 10, circleTarget.x - Math.max(46, circleTarget.r || 56) - 18);
-      showLiveTutorialTip(badge, title, desc, circleTarget, safeStopX, !requireJump);
+      const safeStopX = typeof overrideStopX === 'number'
+        ? overrideStopX
+        : Math.max(player.x + 10, circleTarget.x - Math.max(46, circleTarget.r || 56) - 18);
+      showLiveTutorialTip(badge, title, desc, circleTarget, safeStopX, !requireJump, false);
       return;
     }
     const ov = document.getElementById('tutorial-overlay');
@@ -2694,6 +2696,9 @@
   }
 
   function triggerJump() {
+    if (tutActive && !tutLiveTarget) return; // Ignore accidental taps during intro cards!
+    if (tutLiveTarget && tutLiveTarget.waitForAngle) return; // Wait for level angle during landing tip!
+    if (!testMode && !tutFlags.obsShown && player && player.x < 500) return; // Prevent premature jump before 1st tutorial obstacle!
     if (tutLiveTarget && tutLiveTarget.waiting) {
       // Player jumped while waiting right at the safe takeoff spot — resume & jump!
       paused = false;
@@ -3345,11 +3350,19 @@
           }
         }
       }
-      // Smoothly filter dy and angle so ghost NEVER jitters between ramp/gap transitions!
+      // Smoothly filter dy and use shortest-angle interpolation when grounded so ghost NEVER spins backwards on landing!
       if (typeof ghostData.dy !== 'number') ghostData.dy = 0;
       if (typeof ghostData.angle !== 'number') ghostData.angle = gAngle;
       ghostData.dy += (gDy - ghostData.dy) * (1 - Math.exp(-16 * dt));
-      ghostData.angle += (gAngle - ghostData.angle) * (1 - Math.exp(-12 * dt));
+      if (!rampActive && gDy <= 4) {
+        const slp = getSlopeAngle(gx);
+        let diffA = slp - ghostData.angle;
+        while (diffA > Math.PI) diffA -= Math.PI * 2;
+        while (diffA < -Math.PI) diffA += Math.PI * 2;
+        ghostData.angle += diffA * (1 - Math.exp(-18 * dt));
+      } else {
+        ghostData.angle += (gAngle - ghostData.angle) * (1 - Math.exp(-14 * dt));
+      }
       ghostData.hit = false;
       ghostData.tip = ghostData.dy > 24 ? gLabel : '';
     }
@@ -3692,41 +3705,44 @@
         if (no) {
           tutFlags.obsShown = true;
           showTutorialStep(
-            '실전 1/6 · 장애물',
+            '실전 1/8 · 장애물',
             '타이밍 맞춰 점프!',
             '장애물이에요! 점프 버튼을 눌러 뛰어넘으세요. 원코인이라 박으면 바로 게임이 끝납니다!',
             null,
             null,
             { x: no.x + no.w * 0.5, y: getBaseSlopeY(no.x + no.w * 0.5) - no.h * 0.5, r: 58 },
-            true
+            true,
+            no.x - 38
           );
         }
       } else if (!tutFlags.r1Shown) {
-        const nr1 = world.ramps.find((r) => r.tier === 1 && r.x > player.x - 40 && r.x - player.x < 130);
+        const nr1 = world.ramps.find((r) => r.tier === 1 && r.x > player.x - 40 && r.x - player.x < 140);
         if (nr1) {
           tutFlags.r1Shown = true;
           showTutorialStep(
-            '실전 2/6 · 1배 경사대',
-            '경사대 점프!',
-            '자동 점프가 아니에요! 경사대 끝에서 타이밍 맞춰 점프하면 코인과 추가 점수를 얻습니다.',
+            '실전 2/8 · 1배 경사대',
+            '경사대 끝에서 점프!',
+            '자동 점프가 아니에요! 경사대 끝(오른쪽 끝)까지 올라가서 점프하면 코인과 추가 점수를 얻습니다.',
             null,
             null,
-            { x: nr1.x + nr1.w * 0.6, y: getBaseSlopeY(nr1.x + nr1.w * 0.6) - nr1.h * 0.5, r: 78 },
-            true
+            { x: nr1.x + nr1.w * 0.85, y: getBaseSlopeY(nr1.x + nr1.w) - nr1.h * 0.75, r: 72 },
+            true,
+            nr1.x + nr1.w - 18
           );
         }
       } else if (!tutFlags.r2Shown) {
-        const nr2 = world.ramps.find((r) => r.tier === 2 && r.x > player.x - 40 && r.x - player.x < 130);
+        const nr2 = world.ramps.find((r) => r.tier === 2 && r.x > player.x - 40 && r.x - player.x < 140);
         if (nr2) {
           tutFlags.r2Shown = true;
           showTutorialStep(
-            '실전 3/6 · 2배 경사대',
+            '실전 3/8 · 2배 경사대',
             '이건 2배 경사대예요!',
-            '훨씬 높게 뛰어오릅니다! 공중에서 좌/우를 꾹 눌러 2바퀴 플립에 도전해 보세요!',
+            '끝에서 점프하면 훨씬 높게 뛰어오릅니다! 공중에서 좌/우를 꾹 눌러 2바퀴 플립에 도전해 보세요!',
             null,
             null,
-            { x: nr2.x + nr2.w * 0.6, y: getBaseSlopeY(nr2.x + nr2.w * 0.6) - nr2.h * 0.5, r: 92 },
-            true
+            { x: nr2.x + nr2.w * 0.85, y: getBaseSlopeY(nr2.x + nr2.w) - nr2.h * 0.75, r: 84 },
+            true,
+            nr2.x + nr2.w - 18
           );
         }
       } else if (!tutFlags.gapShown) {
@@ -3734,13 +3750,14 @@
         if (ng) {
           tutFlags.gapShown = true;
           showTutorialStep(
-            '실전 4/6 · 싱크홀 / 구멍',
+            '실전 4/8 · 싱크홀 / 구멍',
             '입구에서 점프!',
             '싱크홀·얼음 호수·크레바스에 빠지면 바로 종료됩니다. 미리 점프해서 넘어가세요!',
             null,
             null,
             { x: ng.x + ng.w * 0.5, y: getBaseSlopeY(ng.x + ng.w * 0.5) + 12, r: 88 },
-            true
+            true,
+            ng.x - 24
           );
         }
       } else if (!tutFlags.cliffShown && world.drops) {
@@ -3748,54 +3765,61 @@
         if (nd) {
           tutFlags.cliffShown = true;
           showTutorialStep(
-            '실전 5/6 · 거대 절벽',
+            '실전 5/8 · 거대 절벽',
             '거대 절벽 도약!',
             '떨어지는 시간이 길어 여러 번 회전할 수 있어요! 끝에서 점프해 멋지게 도약해 보세요!',
             null,
             null,
             { x: nd.startX, y: getBaseSlopeY(nd.startX - 4), r: 76 },
-            true
+            true,
+            nd.startX - 24
           );
         }
-      } else if (tutFlags.cliffShown && !tutFlags.landShown && !player.onGround && player.vy > 120) {
+      } else if (tutFlags.cliffShown && !tutFlags.landShown && !player.onGround && player.vy > 80) {
         const hBelow = getBaseSlopeY(player.x) - player.y;
-        if (hBelow > 30 && hBelow < 220) {
+        if (hBelow > 30 && hBelow < 210) {
           tutFlags.landShown = true;
           showLiveTutorialTip(
-            '실전 6/8 · 착지 주의!',
+            '실전 6/8 · 착지 각도!',
             '좌우로 보드 각도 맞추기!',
-            '착지 직전이에요! 좌/우를 눌러 보드가 지면과 평행하게 닿게 하세요. 거꾸로 착지하거나 장애물에 박으면 게임 끝!',
+            '거꾸로 착지하면 게임 끝! 왼쪽/오른쪽을 눌러 보드가 슬로프와 평행해지면 착지가 진행됩니다.',
             { x: player.x, y: player.y - 20, r: 68 },
-            player.x + 200,
+            player.x,
+            true,
             true
           );
         }
-      } else if (tutFlags.landShown && !tutFlags.itemShown) {
-        const npw = world.powerups.find((pw) => !pw.got && pw.x > player.x && pw.x - player.x < 190);
-        if (npw) {
-          tutFlags.itemShown = true;
-          showLiveTutorialTip(
-            '실전 7/8 · 아이템',
-            '보호막 & 무지개 대시!',
-            '파란 보호막 물약은 1회 무적! 무지개 아이템은 10초 동안 2배 광속 질주 + 무적입니다!',
-            { x: npw.x, y: npw.y, r: 62 },
-            npw.x + 120,
-            true
-          );
+      } else {
+        if (tutFlags.landShown && !tutFlags.itemShown) {
+          const npw = world.powerups.find((pw) => !pw.got && pw.x > player.x && pw.x - player.x < 210);
+          if (npw) {
+            tutFlags.itemShown = true;
+            showLiveTutorialTip(
+              '실전 7/8 · 아이템',
+              '보호막 & 무지개 대시!',
+              '파란 보호막 물약은 1회 무적! 무지개 아이템은 10초 동안 2배 광속 질주 + 무적입니다!',
+              { x: npw.x, y: npw.y, r: 62 },
+              npw.x + 120,
+              true,
+              false
+            );
+          }
         }
-      } else if (tutFlags.itemShown && !tutFlags.roofShown) {
-        const nh = world.obstacles.find((o) => o.type === 'house' && o.x > player.x && o.x - player.x < 210);
-        if (nh) {
-          tutFlags.roofShown = true;
-          localStorage.setItem(TUT_STORAGE_KEY, '1');
-          showLiveTutorialTip(
-            '실전 8/8 · 집 지붕',
-            '지붕은 자동 점프!',
-            '집 지붕 위를 밟으면 자동으로 크게 다시 점프됩니다! 후반 연속 집 지붕을 밟아 날아보세요!',
-            { x: nh.x + nh.w * 0.5, y: getBaseSlopeY(nh.x + nh.w * 0.5) - nh.h, r: 78 },
-            nh.x - 36,
-            false
-          );
+        if (tutFlags.landShown && !tutFlags.roofShown) {
+          const nh = world.obstacles.find((o) => o.type === 'house' && o.x > player.x && o.x - player.x < 240);
+          if (nh) {
+            tutFlags.roofShown = true;
+            localStorage.setItem(TUT_STORAGE_KEY, '1');
+            showLiveTutorialTip(
+              '실전 8/8 · 집 지붕',
+              '지붕은 자동 점프!',
+              '집 지붕 위를 밟으면 자동으로 크게 다시 점프됩니다! 후반 연속 집 지붕을 밟아 날아보세요!',
+              { x: nh.x + nh.w * 0.5, y: getBaseSlopeY(nh.x + nh.w * 0.5) - nh.h, r: 78 },
+              nh.x - 36,
+              false,
+              false
+            );
+          }
         }
       }
     }
@@ -4794,6 +4818,29 @@
           burnBorderEl.classList.remove('hot', 'blazing');
         }
         endGame(true);
+      }
+    } else if (tutLiveTarget && tutLiveTarget.waitForAngle && state === 'playing' && player) {
+      // Hold rider safely in mid-air before cliff landing until board angle is level!
+      const slopeA = getSlopeAngle(player.x);
+      let rel = (player.angle - slopeA) % (Math.PI * 2);
+      if (rel > Math.PI) rel -= Math.PI * 2;
+      if (rel < -Math.PI) rel += Math.PI * 2;
+      if (input.left && !input.right) player.angle -= BACKFLIP_SPEED * rawDt * 0.85;
+      else if (input.right && !input.left) player.angle += FRONTFLIP_SPEED * rawDt * 0.85;
+      // Check updated angle
+      let rel2 = (player.angle - slopeA) % (Math.PI * 2);
+      if (rel2 > Math.PI) rel2 -= Math.PI * 2;
+      if (rel2 < -Math.PI) rel2 += Math.PI * 2;
+      if (Math.abs(rel2) <= CLEAN_LAND_RAD * 0.72) {
+        dismissLiveTutorialTip();
+        paused = false;
+        tutSlowTimer = 0.5;
+      } else {
+        paused = true;
+        updateLiveTutorialCircle();
+        draw();
+        requestAnimationFrame(loop);
+        return;
       }
     } else if (tutSlowTimer > 0 && state === 'playing' && !paused) {
       if (tutLiveTarget && !tutLiveTarget.isLanding) {
