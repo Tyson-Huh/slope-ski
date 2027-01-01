@@ -1601,7 +1601,7 @@
       diff,
       slopeRate: diff === 'easy' ? 0.21 : 0.25,
       finishX: COURSE_LENGTH[diff],
-      nextFeatureX: 6400,
+      nextFeatureX: 7800,
       nextBgX: -220,
       idCounter: 1,
       gaps: [],
@@ -1651,27 +1651,27 @@
     world.drops.push({ startX: 4220, amount: 460 });
     world.dropOffset += 460;
 
-    // Friendly early Ice Shield after cliff landing
+    // Friendly early Ice Shield well AFTER giant cliff landing slope
     world.powerups.push({
       id: world.idCounter++,
       type: 'ice_potion',
-      x: 5050,
-      y: getBaseSlopeY(5050) - 34,
+      x: 6150,
+      y: getBaseSlopeY(6150) - 34,
       got: false
     });
 
-    // Teaching rideable cabin roof (auto-bounce!)
+    // Teaching rideable cabin roof with plenty of flat runway after cliff landing!
     world.obstacles.push({
       id: world.idCounter++,
       type: 'house',
-      x: 5650,
+      x: 6950,
       w: 96,
       h: 62,
       hit: false,
       cleared: false
     });
 
-    streamWorldAhead(6600);
+    streamWorldAhead(8200);
   }
 
   function isOverCliffDrop(x) {
@@ -3258,12 +3258,15 @@
       const targetLeadX = player.x + 88;
       const gap = targetLeadX - ghostData.x;
       const desiredVx = Math.max(player.vx * 0.85, Math.min(player.vx * 1.15, player.vx + gap * 1.65));
+      const prevGx = ghostData.x;
       ghostData.x += desiredVx * dt;
       const ghostSpeed = Math.max(160, desiredVx);
       const gx = ghostData.x;
       let gDy = 0;
       let gAngle = getSlopeAngle(gx);
       let gLabel = '프런트!';
+      let justCrossedCliff = false;
+      let onRampSurface = false;
 
       // 1. Climb jump ramps pixel-for-pixel & execute optimal flips (Frontflip x1/x2/x3 when air allows!)
       // Use stable canonical ramp speed so jumping/following gaps NEVER causes "벅벅벅" jitter!
@@ -3275,6 +3278,7 @@
           gDy = r.h * t;
           gAngle = getSlopeAngle(gx) - Math.atan2(r.h, r.w);
           rampActive = true;
+          onRampSurface = true;
         } else if (gx > launchX) {
           const mGrav = getMapGrav();
           const mBoost = (r.boost || RAMP_BOOST) * getMapJumpScale();
@@ -3308,6 +3312,7 @@
       if (!rampActive && world.drops) {
         for (const d of world.drops) {
           if (gx >= d.startX && gx <= d.startX + 760) {
+            if (prevGx < d.startX) justCrossedCliff = true;
             const u = (gx - d.startX) / 760;
             const dropArc = d.amount * (1 - u * u);
             if (dropArc > gDy) {
@@ -3350,18 +3355,29 @@
           }
         }
       }
-      // Smoothly filter dy and use shortest-angle interpolation when grounded so ghost NEVER spins backwards on landing!
+      // Snap dy on cliff lip crossing so ghost NEVER dips to canyon floor and shoots back up!
       if (typeof ghostData.dy !== 'number') ghostData.dy = 0;
       if (typeof ghostData.angle !== 'number') ghostData.angle = gAngle;
-      ghostData.dy += (gDy - ghostData.dy) * (1 - Math.exp(-16 * dt));
-      if (!rampActive && gDy <= 4) {
-        const slp = getSlopeAngle(gx);
-        let diffA = slp - ghostData.angle;
-        while (diffA > Math.PI) diffA -= Math.PI * 2;
-        while (diffA < -Math.PI) diffA += Math.PI * 2;
-        ghostData.angle += diffA * (1 - Math.exp(-18 * dt));
+      if (justCrossedCliff) {
+        ghostData.dy = gDy;
+        ghostData.angle = gAngle;
+      } else if (onRampSurface) {
+        ghostData.dy = gDy;
+        let diffR = gAngle - ghostData.angle;
+        while (diffR > Math.PI) diffR -= Math.PI * 2;
+        while (diffR < -Math.PI) diffR += Math.PI * 2;
+        ghostData.angle += diffR * (1 - Math.exp(-18 * dt));
       } else {
-        ghostData.angle += (gAngle - ghostData.angle) * (1 - Math.exp(-14 * dt));
+        ghostData.dy += (gDy - ghostData.dy) * (1 - Math.exp(-16 * dt));
+        if (!rampActive && gDy <= 4) {
+          const slp = getSlopeAngle(gx);
+          let diffA = slp - ghostData.angle;
+          while (diffA > Math.PI) diffA -= Math.PI * 2;
+          while (diffA < -Math.PI) diffA += Math.PI * 2;
+          ghostData.angle += diffA * (1 - Math.exp(-18 * dt));
+        } else {
+          ghostData.angle += (gAngle - ghostData.angle) * (1 - Math.exp(-14 * dt));
+        }
       }
       ghostData.hit = false;
       ghostData.tip = ghostData.dy > 24 ? gLabel : '';
@@ -3805,8 +3821,8 @@
             );
           }
         }
-        if (tutFlags.landShown && !tutFlags.roofShown) {
-          const nh = world.obstacles.find((o) => o.type === 'house' && o.x > player.x && o.x - player.x < 240);
+        if (tutFlags.landShown && !tutFlags.roofShown && player.onGround) {
+          const nh = world.obstacles.find((o) => o.type === 'house' && o.x > player.x && o.x - player.x < 280);
           if (nh) {
             tutFlags.roofShown = true;
             localStorage.setItem(TUT_STORAGE_KEY, '1');
