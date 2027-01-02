@@ -3323,37 +3323,45 @@
         }
       }
 
-      // 3. Clean hop over obstacles & gaps (NO spinning on short hops where player couldn't finish a flip!)
+      // 3. Clean REAL-PHYSICS jump over obstacles & gaps (exact player JUMP_VEL & gravity, no early hop / fast drop!)
       if (!rampActive) {
+        const mGrav = getMapGrav();
+        const jScale = getMapJumpScale();
+        const jVy = JUMP_VEL * jScale; // negative upward velocity matching real player jump
+        const refVx = Math.max(200, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime));
+        const gYNow = getBaseSlopeY(gx);
+        const flatAirT = (2 * Math.abs(jVy)) / mGrav;
+        const maxJumpDist = refVx * (flatAirT * 1.45); // allows extra airtime downhill
+
         for (const o of world.obstacles) {
-          const mid = o.x + o.w * 0.5;
-          const span = Math.max(88, o.w * 1.15);
-          const dist = gx - (mid - span);
-          const totalSpan = span * 2;
-          if (dist > 0 && dist < totalSpan) {
-            const p = dist / totalSpan;
-            const hop = 4 * p * (1 - p) * (o.h + 48);
+          const isTall = o.type === 'house' || o.type === 'tree';
+          const lead = Math.min(58, Math.max(24, refVx * (isTall ? 0.16 : 0.13)));
+          const takeoffX = o.x - lead;
+          if (gx > takeoffX && gx < takeoffX + maxJumpDist) {
+            const ft = (gx - takeoffX) / refVx;
+            const takeoffY = getBaseSlopeY(takeoffX);
+            const airY = takeoffY + jVy * ft + 0.5 * mGrav * ft * ft;
+            const hop = gYNow - airY;
             if (hop > gDy) {
               gDy = hop;
-              const estAirT = totalSpan / Math.max(220, desiredVx);
-              if (o.type === 'house' && estAirT * BACKFLIP_SPEED >= Math.PI * 2.15 && p > 0.12 && p < 0.88) {
-                const spinP = (p - 0.12) / 0.76;
-                gAngle = baseSlopeA - spinP * Math.PI * 2;
+              if (o.type === 'house' && flatAirT * BACKFLIP_SPEED >= Math.PI * 2.15 && ft > 0.08 && ft < flatAirT * 0.92) {
+                const spinP = (ft - 0.08) / Math.max(0.2, flatAirT * 0.84);
+                gAngle = baseSlopeA - Math.min(1, spinP) * Math.PI * 2;
                 gLabel = '백플립';
               } else {
-                gAngle = baseSlopeA; // Clean upright jump over regular obstacles!
+                gAngle = baseSlopeA; // Clean upright jump matching real player airtime!
               }
             }
           }
         }
         for (const gp of world.gaps) {
-          const mid = gp.x + gp.w * 0.5;
-          const span = gp.w * 0.6 + 52;
-          const dist = gx - (mid - span);
-          const totalSpan = span * 2;
-          if (dist > 0 && dist < totalSpan) {
-            const p = dist / totalSpan;
-            const hop = 4 * p * (1 - p) * 104;
+          const lead = Math.min(44, Math.max(18, refVx * 0.08));
+          const takeoffX = gp.x - lead;
+          if (gx > takeoffX && gx < takeoffX + maxJumpDist) {
+            const ft = (gx - takeoffX) / refVx;
+            const takeoffY = getBaseSlopeY(takeoffX);
+            const airY = takeoffY + jVy * ft + 0.5 * mGrav * ft * ft;
+            const hop = gYNow - airY;
             if (hop > gDy) {
               gDy = hop;
               gAngle = baseSlopeA;
