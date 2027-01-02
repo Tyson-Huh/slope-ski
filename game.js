@@ -1,6 +1,30 @@
 (() => {
   'use strict';
 
+  // --- Safe storage helpers (fallback to in-memory map if localStorage is blocked/full) ---
+  const _memStorage = new Map();
+  function readStorage(key, fallback = null) {
+    try {
+      const v = localStorage.getItem(key);
+      return v !== null ? v : (_memStorage.has(key) ? _memStorage.get(key) : fallback);
+    } catch (_) {
+      return _memStorage.has(key) ? _memStorage.get(key) : fallback;
+    }
+  }
+  function writeStorage(key, value) {
+    const s = String(value);
+    _memStorage.set(key, s);
+    try { localStorage.setItem(key, s); } catch (_) {}
+  }
+  function removeStorage(key) {
+    _memStorage.delete(key);
+    try { localStorage.removeItem(key); } catch (_) {}
+  }
+
+  function normalizeNickname(raw) {
+    return String(raw || '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 8);
+  }
+
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -40,6 +64,7 @@
   const hudBestBar = document.getElementById('hud-best-bar');
   const hudBestScore = document.getElementById('hud-best-score');
   const pwShield = document.getElementById('pw-shield');
+  const pwShieldSec = document.getElementById('pw-shield-sec');
   const pwRainbow = document.getElementById('pw-rainbow');
   const pwRainbowSec = document.getElementById('pw-rainbow-sec');
   const editorScreen = document.getElementById('editor-screen');
@@ -120,7 +145,16 @@
   // > 1.19 rad: 거꾸로 착지 (하트 -1!)
 
   // --- Original 8-bit Archetype Skins (equal price: 800C, basic free!) ---
-  const PROFILE_KEY = 'slope_ski_profile_v1';
+  const PROFILE_KEY_GUEST = 'slope_ski_profile_v2_guest';
+  function getProfileKey(userId) {
+    return userId ? `slope_ski_profile_v2_${userId}` : PROFILE_KEY_GUEST;
+  }
+  function getCustomSkinKey(userId) {
+    return userId ? `slope_ski_custom_skin_v2_${userId}` : 'slope_ski_custom_skin_v2_guest';
+  }
+  function defaultProfile() {
+    return { coins: 0, unlocked: ['basic'], selected: 'basic', customSkin: null };
+  }
   const SKIN_PRICE = 800;
   const SKINS = [
     {
@@ -218,8 +252,9 @@
   let editorPainting = false;
 
   function loadCustomPixels() {
+    customPixels = Array(256).fill(null);
     try {
-      const raw = profile.customSkin || localStorage.getItem('slope_ski_custom_skin_v1');
+      const raw = profile.customSkin || readStorage(getCustomSkinKey(currentUser ? currentUser.id : null));
       if (raw) {
         const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
         if (Array.isArray(parsed) && parsed.length === 256) customPixels = parsed;
@@ -328,7 +363,7 @@
       btnEditorSave.addEventListener('click', () => {
         profile.customSkin = JSON.stringify(customPixels);
         profile.selected = 'custom';
-        try { localStorage.setItem('slope_ski_custom_skin_v1', profile.customSkin); } catch (_) {}
+        writeStorage(getCustomSkinKey(currentUser ? currentUser.id : null), profile.customSkin);
         saveProfile(profile);
         sfxClear();
         editorScreen.classList.add('hidden');
@@ -351,15 +386,22 @@
     editorScreen.classList.remove('hidden');
   }
 
-  function loadProfile() {
+  function loadProfile(userId = null) {
     try {
-      const raw = localStorage.getItem(PROFILE_KEY);
+      const raw = readStorage(getProfileKey(userId));
       if (raw) {
         const p = JSON.parse(raw);
-        if (p && typeof p.coins === 'number' && Array.isArray(p.unlocked)) return p;
+        if (p && typeof p.coins === 'number' && Array.isArray(p.unlocked)) {
+          return {
+            coins: Math.max(0, Math.floor(p.coins)),
+            unlocked: Array.from(new Set(['basic', ...p.unlocked])),
+            selected: p.selected || 'basic',
+            customSkin: p.customSkin || null
+          };
+        }
       }
     } catch (_) {}
-    return { coins: 0, unlocked: ['basic'], selected: 'basic' };
+    return defaultProfile();
   }
 
   // --- Supabase Client (Auth + Cloud Profile Sync) ---
@@ -369,24 +411,24 @@
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
     : null;
   let currentUser = null;
+  let lastLoadedUserId = null;
 
   function saveProfile(p) {
-    try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
-    } catch (_) {}
+    writeStorage(getProfileKey(currentUser ? currentUser.id : null), JSON.stringify(p));
     if (sb && currentUser) {
-      syncProfileToCloud(p).catch(() => {});
+      syncProfileToCloud(p, currentUser).catch(() => {});
     }
   }
 
-  async function syncProfileToCloud(p) {
-    if (!sb || !currentUser) return;
+  async function syncProfileToCloud(p, userOverride) {
+    const u = userOverride || currentUser;
+    if (!sb || !u) return false;
     const displayName = (
-      (currentUser.user_metadata && (currentUser.user_metadata.full_name || currentUser.user_metadata.name)) ||
-      (currentUser.email ? currentUser.email.split('@')[0] : '')
+      (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) ||
+      (u.email ? u.email.split('@')[0] : '')
     ).slice(0, 40);
-    await sb.from('profiles').upsert({
-      user_id: currentUser.id,
+    const { error } = await sb.from('profiles').upsert({
+      user_id: u.id,
       display_name: displayName,
       coins: Math.max(0, Math.floor(p.coins)),
       unlocked_skins: Array.isArray(p.unlocked) ? p.unlocked : ['basic'],
@@ -394,36 +436,43 @@
       custom_skin: p.customSkin || null,
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id' });
+    return !error;
   }
 
   async function loadAndMergeCloudProfile(user) {
     if (!sb || !user) return;
+    const uid = user.id;
     const { data, error } = await sb
       .from('profiles')
       .select('display_name, coins, unlocked_skins, selected_skin, custom_skin')
-      .eq('user_id', user.id)
+      .eq('user_id', uid)
       .maybeSingle();
 
+    // Abort if user switched/logged out during async fetch
+    if (!currentUser || currentUser.id !== uid) return;
     if (error) return;
+
     if (data) {
-      // Merge safely so no locally earned coins or skins are ever lost
-      const mergedUnlocked = Array.from(new Set([
+      // Trust server account data strictly (never copy another account's local profile!)
+      const serverUnlocked = Array.from(new Set([
         'basic',
-        ...(Array.isArray(profile.unlocked) ? profile.unlocked : []),
         ...(Array.isArray(data.unlocked_skins) ? data.unlocked_skins : [])
       ]));
-      const mergedCoins = Math.max(Number(profile.coins) || 0, Number(data.coins) || 0);
-      const selected = mergedUnlocked.includes(data.selected_skin) ? data.selected_skin : profile.selected;
       profile = {
-        coins: mergedCoins,
-        unlocked: mergedUnlocked,
-        selected,
-        customSkin: data.custom_skin || profile.customSkin || null
+        coins: Math.max(0, Math.floor(Number(data.coins) || 0)),
+        unlocked: serverUnlocked,
+        selected: serverUnlocked.includes(data.selected_skin) ? data.selected_skin : 'basic',
+        customSkin: data.custom_skin || null
       };
-      if (profile.customSkin) loadCustomPixels();
-      try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (_) {}
+    } else {
+      // Brand-new account: load its own per-user local cache or clean default (NO cross-account copy!)
+      profile = loadProfile(uid);
+      await syncProfileToCloud(profile, user);
     }
-    await syncProfileToCloud(profile);
+    if (!currentUser || currentUser.id !== uid) return;
+    loadCustomPixels();
+    writeStorage(getProfileKey(uid), JSON.stringify(profile));
+    if (profile.customSkin) writeStorage(getCustomSkinKey(uid), profile.customSkin);
     updateCoinUI();
     if (shopScreen && !shopScreen.classList.contains('hidden')) renderShop();
   }
@@ -441,8 +490,8 @@
       authUserName.textContent = `☁ ${label} (동기화됨)`;
       if (guestNote) guestNote.classList.add('hidden');
       if (shopNote) shopNote.textContent = '☁ 구글 계정으로 코인·스킨이 실시간 클라우드 저장 중!';
-      if (nicknameInput && !localStorage.getItem('slope_ski_last_nick')) {
-        localStorage.setItem('slope_ski_last_nick', String(label).slice(0, 10));
+      if (nicknameInput && !readStorage('slope_ski_last_nick')) {
+        writeStorage('slope_ski_last_nick', normalizeNickname(label));
       }
       const btnAdminLogsEl = document.getElementById('btn-admin-logs');
       if (btnAdminLogsEl) btnAdminLogsEl.classList.toggle('hidden', !isAdminUser());
@@ -460,19 +509,42 @@
     }
   }
 
+  function scheduleCloudProfileLoad(user) {
+    if (!user || lastLoadedUserId === user.id) return;
+    lastLoadedUserId = user.id;
+    // Reset local state immediately to that user's isolated profile before async cloud fetch
+    profile = loadProfile(user.id);
+    loadCustomPixels();
+    updateCoinUI();
+    // Defer DB calls outside onAuthStateChange callback (avoids Supabase auth deadlock!)
+    setTimeout(() => {
+      if (currentUser && currentUser.id === user.id) {
+        loadAndMergeCloudProfile(user).catch(() => {});
+      }
+    }, 0);
+  }
+
   async function initAuth() {
     if (!sb) return;
     const { data } = await sb.auth.getSession();
     currentUser = data && data.session ? data.session.user : null;
     updateAuthUI();
     if (currentUser) {
-      await loadAndMergeCloudProfile(currentUser);
+      scheduleCloudProfileLoad(currentUser);
     }
-    sb.auth.onAuthStateChange(async (_event, session) => {
-      currentUser = session && session.user ? session.user : null;
+    sb.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session && session.user ? session.user : null;
+      const prevId = currentUser ? currentUser.id : null;
+      currentUser = nextUser;
       updateAuthUI();
-      if (currentUser) {
-        await loadAndMergeCloudProfile(currentUser);
+      if (nextUser) {
+        if (nextUser.id !== prevId) scheduleCloudProfileLoad(nextUser);
+      } else {
+        lastLoadedUserId = null;
+        profile = loadProfile(null);
+        loadCustomPixels();
+        updateCoinUI();
+        if (shopScreen && !shopScreen.classList.contains('hidden')) renderShop();
       }
     });
   }
@@ -499,13 +571,18 @@
       if (!sb) return;
       await sb.auth.signOut();
       currentUser = null;
+      lastLoadedUserId = null;
+      profile = loadProfile(null);
+      loadCustomPixels();
       updateAuthUI();
+      updateCoinUI();
+      if (shopScreen && !shopScreen.classList.contains('hidden')) renderShop();
     });
   }
 
   initAuth();
 
-  let profile = loadProfile();
+  let profile = loadProfile(null);
   loadCustomPixels();
   initEditorUI();
   function getActiveSkin() {
@@ -781,7 +858,7 @@
     neon: { icon: '🌃', label: '네온', gravMult: 1.0, jumpMult: 1.0, shieldName: '네온 실드!', rushName: '하이퍼 질주!', ground: ['#1a1033', '#0f0a21'], top: ['#4c1d95', '#2e1065'], band: ['#22d3ee', '#06b6d4'], flake: 'rgba(92,225,230,' },
     moon: { icon: '🌕', label: '달', gravMult: 0.72, jumpMult: 0.85, shieldName: '산소통 보호막!', rushName: '워프 드라이브!', ground: ['#334155', '#1e293b'], top: ['#cbd5e1', '#94a3b8'], band: ['#94a3b8', '#64748b'], flake: 'rgba(226,232,240,' }
   };
-  let selectedMapMode = localStorage.getItem('slope_ski_map_mode') || 'random';
+  let selectedMapMode = readStorage('slope_ski_map_mode', 'random') || 'random';
   let currentMapTheme = 'snow';
   let mapDeck = [];
   function pickNextMap() {
@@ -801,7 +878,7 @@
     return MAP_META[currentMapTheme] ? MAP_META[currentMapTheme].jumpMult : 1.0;
   }
 
-  let ghostEnabled = localStorage.getItem('slope_ski_ghost') === '1';
+  let ghostEnabled = readStorage('slope_ski_ghost') === '1';
   let finishSeq = null; // { timer, fireworkCooldown } for goal slow-mo + zoom + fireworks!
   let camFocusYSmooth = null;
   let testMode = false;
@@ -821,7 +898,11 @@
   let animTick = 0;
 
   const SLIDER_MODES = ['random', 'snow', 'desert', 'volcano', 'neon', 'moon'];
-  let selectedDiff = localStorage.getItem('slope_ski_sel_diff') === 'normal' ? 'normal' : 'easy';
+  let runSeq = 0;
+  let currentRunId = 0;
+  let runEnded = false;
+  let isTutorialRun = false;
+  let selectedDiff = readStorage('slope_ski_sel_diff') === 'normal' ? 'normal' : 'easy';
   let registeredRunNick = null; // Must register on leaderboard first before posting in community!
 
   function updateDiffUI() {
@@ -856,7 +937,7 @@
     mapSlider.addEventListener('input', () => {
       const idx = Math.max(0, Math.min(SLIDER_MODES.length - 1, Number(mapSlider.value) || 0));
       selectedMapMode = SLIDER_MODES[idx];
-      localStorage.setItem('slope_ski_map_mode', selectedMapMode);
+      writeStorage('slope_ski_map_mode', selectedMapMode);
       updateMapSliderUI();
       if (soundOn && state === 'title') {
         ensureAudio();
@@ -868,7 +949,7 @@
     sp.addEventListener('click', () => {
       const idx = Number(sp.dataset.idx) || 0;
       selectedMapMode = SLIDER_MODES[idx] || 'random';
-      localStorage.setItem('slope_ski_map_mode', selectedMapMode);
+      writeStorage('slope_ski_map_mode', selectedMapMode);
       updateMapSliderUI();
     });
   });
@@ -877,7 +958,7 @@
     chkGhost.checked = ghostEnabled;
     chkGhost.addEventListener('change', () => {
       ghostEnabled = chkGhost.checked;
-      localStorage.setItem('slope_ski_ghost', ghostEnabled ? '1' : '0');
+      writeStorage('slope_ski_ghost', ghostEnabled ? '1' : '0');
     });
   }
 
@@ -981,6 +1062,7 @@
   ];
   function isBadNickname(raw) {
     const clean = String(raw || '')
+      .normalize('NFC')
       .toLowerCase()
       .replace(/[\s._\-~`!@#$%^&*()+=[\]{}|;:'",<>?/\\0-9\u200B-\u200D\uFEFF]/g, '');
     return BAD_WORDS.some((w) => clean.includes(w));
@@ -1504,7 +1586,7 @@
   function loadLocalLeaderboard(diff) {
     const key = STORAGE_KEY_PREFIX + diff;
     try {
-      const raw = localStorage.getItem(key);
+      const raw = readStorage(key);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -1516,7 +1598,7 @@
   function saveLocalLeaderboard(diff, list) {
     const key = STORAGE_KEY_PREFIX + diff;
     try {
-      localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
+      writeStorage(key, JSON.stringify(list.slice(0, 50)));
     } catch (_) {}
   }
 
@@ -1559,9 +1641,10 @@
   }
 
   async function submitLeaderboardEntry(diff, nick, score) {
+    const cleanNick = normalizeNickname(nick);
     const entry = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: nick.slice(0, 10),
+      name: cleanNick,
       score,
       ts: Date.now()
     };
@@ -1586,7 +1669,7 @@
           const saved = await res.json();
           const savedId = Array.isArray(saved) && saved[0] ? saved[0].id : entry.id;
           const refreshed = await fetchLeaderboard(diff);
-          return { list: refreshed, highlightId: savedId };
+          return { list: refreshed, highlightId: savedId, onlineSaved: true };
         }
       } catch (_) {}
     }
@@ -1595,7 +1678,7 @@
     list.push(entry);
     list.sort((a, b) => b.score - a.score || a.ts - b.ts);
     saveLocalLeaderboard(diff, list);
-    return { list, highlightId: entry.id };
+    return { list, highlightId: entry.id, onlineSaved: false };
   }
 
   // --- Streaming Procedural World (O(1) memory even for hours!) ---
@@ -1638,7 +1721,7 @@
     world.ramps.push(r1);
     placeRampCoinArc(r1, r1.x + r1.w, getBaseSlopeY(r1.x + r1.w) - r1.h, startSpd * r1.speedBoost, r1.boost * getMapJumpScale());
 
-    const r2 = { id: world.idCounter++, x: 2220, w: 164, h: 58, tier: 2, boost: -665, speedBoost: 1.08, used: false };
+    const r2 = { id: world.idCounter++, x: 2220, w: 164, h: 58, tier: 2, boost: -765, speedBoost: 1.08, used: false };
     world.ramps.push(r2);
     placeRampCoinArc(r2, r2.x + r2.w, getBaseSlopeY(r2.x + r2.w) - r2.h, startSpd * 1.04 * r2.speedBoost, r2.boost * getMapJumpScale());
 
@@ -2061,17 +2144,24 @@
   // Keep screen awake during gameplay (Screen Wake Lock API)
   let wakeLockSentinel = null;
   let wakeLockRequesting = false;
+  function shouldWake() {
+    return state === 'playing' && !paused && document.visibilityState === 'visible';
+  }
   async function requestWakeLock() {
-    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    if (!('wakeLock' in navigator) || !shouldWake()) return;
     if (wakeLockSentinel || wakeLockRequesting) return;
     wakeLockRequesting = true;
     try {
       const s = await navigator.wakeLock.request('screen');
+      if (!shouldWake()) {
+        try { Promise.resolve(s.release()).catch(() => {}); } catch (_) {}
+        return;
+      }
       wakeLockSentinel = s;
       s.addEventListener('release', () => {
         if (wakeLockSentinel === s) wakeLockSentinel = null;
       });
-    } catch (e) {
+    } catch (_) {
       // Ignore permission or low-power denials silently
     } finally {
       wakeLockRequesting = false;
@@ -2081,22 +2171,45 @@
     const s = wakeLockSentinel;
     wakeLockSentinel = null;
     if (s) {
-      try { s.release(); } catch (e) {}
+      try { Promise.resolve(s.release()).catch(() => {}); } catch (_) {}
     }
   }
+  function syncWakeLock() {
+    if (shouldWake()) requestWakeLock();
+    else releaseWakeLock();
+  }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state === 'playing' && !paused) {
-      requestWakeLock();
-    } else if (document.visibilityState !== 'visible') {
-      wakeLockSentinel = null;
-    }
+    if (document.visibilityState === 'visible') syncWakeLock();
+    else wakeLockSentinel = null;
   });
   window.addEventListener('pointerdown', () => {
-    if (state === 'playing' && !paused) requestWakeLock();
+    if (shouldWake()) requestWakeLock();
   }, { passive: true });
+
+  function resetTutorialState() {
+    dismissLiveTutorialTip();
+    tutSlowTimer = 0;
+    const ov = document.getElementById('tutorial-overlay');
+    if (ov) {
+      ov.onclick = null;
+      ov.classList.add('hidden');
+      ov.classList.remove('nonblocking');
+    }
+  }
+
+  function finishTutorial() {
+    resetTutorialState();
+    writeStorage(TUT_STORAGE_KEY, '1');
+    testMode = false;
+    isTutorialRun = false;
+    startGame(difficulty, currentMapTheme);
+  }
 
   function startGame(diff, forcedMapTheme) {
     ensureAudio();
+    resetTutorialState();
+    currentRunId = ++runSeq;
+    runEnded = false;
     difficulty = diff;
     // Pick next map from shuffled 5-map deck (or keep tutorial's exact map when transitioning!)
     currentMapTheme = (forcedMapTheme && MAP_META[forcedMapTheme]) ? forcedMapTheme : pickNextMap();
@@ -2143,6 +2256,7 @@
       iceBoostTimer: 0,
       iceStacks: 0, // Permanent cumulative speed bonus from each ice patch (+8% each)!
       iceShield: false,
+      iceShieldTimer: 0,
       rainbowTimer: 0,
       dead: false,
       cleared: false
@@ -2224,10 +2338,12 @@
     updateHUD();
 
       // First-time interactive tutorial (center jump -> left backflip -> right frontflip)
-    if (!testMode && localStorage.getItem(TUT_STORAGE_KEY) !== '1') {
+    if (!testMode && readStorage(TUT_STORAGE_KEY) !== '1') {
+      isTutorialRun = true;
       tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false, doneCardShown: false };
       startTutorialIntro();
     } else {
+      isTutorialRun = false;
       tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true, doneCardShown: true };
     }
   }
@@ -2281,11 +2397,7 @@
     const btnSkip = document.getElementById('btn-tut-skip');
     btnSkip.onclick = (e) => {
       e.stopPropagation();
-      dismissLiveTutorialTip();
-      tutSlowTimer = 0;
-      paused = false;
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true, doneCardShown: true };
-      localStorage.setItem(TUT_STORAGE_KEY, '1');
+      finishTutorial();
     };
     updateLiveTutorialCircle();
   }
@@ -2343,13 +2455,7 @@
     };
     btnSkip.onclick = (e) => {
       e.stopPropagation();
-      ov.onclick = null;
-      ov.classList.add('hidden');
-      tutActive = false;
-      tutSlowTimer = 0;
-      paused = false;
-      tutFlags = { introDone: true, obsShown: true, r1Shown: true, r2Shown: true, gapShown: true, cliffShown: true, landShown: true, itemShown: true, roofShown: true, doneCardShown: true };
-      localStorage.setItem(TUT_STORAGE_KEY, '1');
+      finishTutorial();
     };
   }
 
@@ -2382,8 +2488,9 @@
   }
 
   async function endGame(cleared) {
-    dismissLiveTutorialTip();
-    tutSlowTimer = 0;
+    if (runEnded) return;
+    runEnded = true;
+    resetTutorialState();
     paused = false;
     state = 'gameover';
     releaseWakeLock();
@@ -2395,15 +2502,16 @@
     const statsEl = gameoverScreen.querySelector('.result-stats');
     gameoverScreen.classList.remove('lb-full'); // Compact leaderboard so Retry fits on one screen!
     if (statsEl) statsEl.classList.remove('hidden');
-    if (scoreForm) scoreForm.classList.toggle('hidden', testMode);
+    const skipSave = testMode || isTutorialRun;
+    if (scoreForm) scoreForm.classList.toggle('hidden', skipSave);
     if (coinRewardEl) coinRewardEl.classList.remove('hidden');
     if (resultMeta) resultMeta.classList.remove('hidden');
-    if (btnShareCard) btnShareCard.classList.toggle('hidden', testMode);
+    if (btnShareCard) btnShareCard.classList.toggle('hidden', skipSave);
     const testHudBarEnd = document.getElementById('test-hud-bar');
     if (testHudBarEnd) testHudBarEnd.classList.add('hidden');
     const progTrackEnd = document.querySelector('.prog-track');
     if (progTrackEnd) progTrackEnd.classList.remove('scrubbable');
-    if (!testMode) {
+    if (!skipSave) {
       logPlaySession(cleared);
     }
 
@@ -2420,16 +2528,16 @@
       resultTitle.textContent = '넘어졌습니다!';
     }
 
-    // Earn 10% of final score as coins! (Skipped in admin test mode!)
-    const earnedCoins = testMode ? 0 : Math.floor(player.score * 0.10);
-    if (!testMode) {
+    // Earn 10% of final score as coins! (Skipped in admin test mode & tutorial!)
+    const earnedCoins = skipSave ? 0 : Math.floor(player.score * 0.10);
+    if (!skipSave) {
       profile.coins += earnedCoins;
       saveProfile(profile);
       updateCoinUI();
     }
     if (coinRewardEl) {
-      coinRewardEl.textContent = testMode
-        ? '🧪 테스트 주행: 코인·랭킹·이력 미저장'
+      coinRewardEl.textContent = skipSave
+        ? (testMode ? '🧪 테스트 주행: 코인·랭킹·이력 미저장' : '🎓 튜토리얼: 기록 미저장')
         : `🪙 +${earnedCoins} 코인 적립! (총 ${profile.coins}C)`;
     }
 
@@ -2438,14 +2546,14 @@
 
     // Personal best chase feedback ("내 최고기록까지 ○○점!" / "신기록 달성!")
     const pbKey = `slope_ski_pb_${difficulty}`;
-    const prevPb = Number(localStorage.getItem(pbKey) || 0) || 0;
+    const prevPb = Number(readStorage(pbKey, '0') || 0) || 0;
     const pbBanner = document.getElementById('result-pb-banner');
     if (pbBanner) {
-      if (testMode) {
-        pbBanner.textContent = '🧪 테스트 모드 결과는 저장되지 않습니다.';
+      if (skipSave) {
+        pbBanner.textContent = testMode ? '🧪 테스트 모드 결과는 저장되지 않습니다.' : '🎓 튜토리얼 결과는 저장되지 않습니다.';
         pbBanner.className = 'result-pb-banner';
       } else if (player.score > prevPb) {
-        localStorage.setItem(pbKey, String(player.score));
+        writeStorage(pbKey, String(player.score));
         pbBanner.textContent = prevPb > 0
           ? `🔥 개인 신기록! (+${player.score - prevPb}점 경신)`
           : `✨ 첫 기록 달성! ${player.score}점`;
@@ -2464,9 +2572,9 @@
     finalFlipEl.textContent = String(player.flipScoreTotal);
     finalBonusEl.textContent = String(player.bonusScoreTotal);
 
-    scoreForm.classList.remove('hidden');
-    btnSubmitScore.disabled = false;
-    nicknameInput.value = localStorage.getItem('slope_ski_last_nick') || '';
+    if (scoreForm) scoreForm.classList.toggle('hidden', skipSave);
+    if (btnSubmitScore) btnSubmitScore.disabled = skipSave;
+    nicknameInput.value = normalizeNickname(readStorage('slope_ski_last_nick', ''));
     lbViewDiff = difficulty;
     if (lbTabEasy) lbTabEasy.classList.toggle('active', lbViewDiff === 'easy');
     if (lbTabNormal) lbTabNormal.classList.toggle('active', lbViewDiff === 'normal');
@@ -2502,7 +2610,7 @@
       const payload = {
         user_id: currentUser ? currentUser.id : null,
         user_email: currentUser ? currentUser.email : null,
-        nickname: localStorage.getItem('slope_ski_last_nick') || null,
+        nickname: readStorage('slope_ski_last_nick', null) || null,
         difficulty,
         map_theme: currentMapTheme,
         score: Math.floor(player.score || 0),
@@ -2673,7 +2781,22 @@
       }
     }
 
-    if (pwShield) pwShield.classList.toggle('hidden', !player.iceShield);
+    if (pwShield) {
+      const shActive = !!player.iceShield && player.iceShieldTimer > 0;
+      pwShield.classList.toggle('hidden', !shActive);
+      if (shActive) {
+        if (pwShieldSec) pwShieldSec.textContent = String(Math.ceil(player.iceShieldTimer));
+        if (player.iceShieldTimer <= 10) {
+          const blinkHz = 2.0 + (10 - player.iceShieldTimer) * 0.9; // faster & faster as it nears 0s!
+          const show = Math.floor(animTick * blinkHz * 2) % 2 === 0;
+          pwShield.style.opacity = show ? '1' : '0.28';
+        } else {
+          pwShield.style.opacity = '1';
+        }
+      } else {
+        pwShield.style.opacity = '1';
+      }
+    }
     if (pwRainbow && pwRainbowSec) {
       pwRainbow.classList.toggle('hidden', player.rainbowTimer <= 0);
       if (player.rainbowTimer > 0) pwRainbowSec.textContent = String(Math.ceil(player.rainbowTimer));
@@ -2799,10 +2922,12 @@
     }
     if (state !== 'playing') return;
     if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (tutLiveTarget && (tutLiveTarget.waiting || tutLiveTarget.waitForAngle)) return;
       setPaused(!paused);
       return;
     }
-    if (paused) return;
+    const tutWaitingInput = !!(tutLiveTarget && (tutLiveTarget.waiting || tutLiveTarget.waitForAngle));
+    if (paused && !tutWaitingInput) return;
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
       keyState.left = true;
       recalcPointerInputs();
@@ -2858,7 +2983,7 @@
     c.fillText(player.cleared ? 'RUN CLEAR!' : 'WIPEOUT', 36, 98);
 
     const diffLabel = difficulty === 'easy' ? '이지' : '노말';
-    const nick = (localStorage.getItem('slope_ski_last_nick') || 'PLAYER').slice(0, 8);
+    const nick = normalizeNickname(readStorage('slope_ski_last_nick', 'PLAYER')) || 'PLAYER';
     c.fillStyle = '#5ce1e6';
     c.font = 'bold 18px Galmuri11, monospace';
     c.fillText(`${nick} · ${diffLabel}`, 36, 134);
@@ -2913,12 +3038,12 @@
 
   btnEasy.addEventListener('click', () => {
     selectedDiff = 'easy';
-    localStorage.setItem('slope_ski_sel_diff', 'easy');
+    writeStorage('slope_ski_sel_diff', 'easy');
     updateDiffUI();
   });
   btnNormal.addEventListener('click', () => {
     selectedDiff = 'normal';
-    localStorage.setItem('slope_ski_sel_diff', 'normal');
+    writeStorage('slope_ski_sel_diff', 'normal');
     updateDiffUI();
   });
   if (btnPlay) {
@@ -3017,7 +3142,7 @@
   const btnHelp = document.getElementById('btn-help');
   if (btnHelp) {
     btnHelp.addEventListener('click', () => {
-      localStorage.removeItem(TUT_STORAGE_KEY);
+      removeStorage(TUT_STORAGE_KEY);
       testMode = false;
       startGame(selectedDiff);
     });
@@ -3113,8 +3238,10 @@
   if (btnResume) btnResume.addEventListener('click', () => setPaused(false));
   if (btnQuit) {
     btnQuit.addEventListener('click', () => {
+      resetTutorialState();
       paused = false;
       testMode = false;
+      isTutorialRun = false;
       finishSeq = null;
       state = 'title';
       releaseWakeLock();
@@ -3185,7 +3312,9 @@
 
   scoreForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const nick = nicknameInput.value.trim().slice(0, 8);
+    if (testMode || isTutorialRun || state !== 'gameover') return;
+    const submitRunId = currentRunId;
+    const nick = normalizeNickname(nicknameInput.value);
     if (!nick) return;
     if (isBadNickname(nick)) {
       if (nickError) {
@@ -3195,15 +3324,21 @@
       return;
     }
     if (nickError) nickError.classList.add('hidden');
-    localStorage.setItem('slope_ski_last_nick', nick);
+    writeStorage('slope_ski_last_nick', nick);
 
     btnSubmitScore.disabled = true;
-    const { list, highlightId } = await submitLeaderboardEntry(difficulty, nick, player.score);
+    const { list, highlightId, onlineSaved } = await submitLeaderboardEntry(difficulty, nick, player.score);
+    if (submitRunId !== currentRunId) return; // Ignore stale response after starting a new run!
     submittedEntryId = highlightId;
-    registeredRunNick = nick;
-    if (commAuthorName) commAuthorName.textContent = nick;
-    if (commLockedMsg) commLockedMsg.classList.add('hidden');
-    if (communityForm) communityForm.classList.remove('hidden');
+    if (onlineSaved) {
+      registeredRunNick = nick;
+      if (commAuthorName) commAuthorName.textContent = nick;
+      if (commLockedMsg) commLockedMsg.classList.add('hidden');
+      if (communityForm) communityForm.classList.remove('hidden');
+    } else if (nickError) {
+      nickError.textContent = '오프라인 상태라 로컬에만 저장됐습니다. (커뮤니티 작성은 온라인 등록 필요)';
+      nickError.classList.remove('hidden');
+    }
     lbViewDiff = difficulty;
     if (lbTabEasy) lbTabEasy.classList.toggle('active', difficulty === 'easy');
     if (lbTabNormal) lbTabNormal.classList.toggle('active', difficulty === 'normal');
@@ -3244,6 +3379,13 @@
     if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - dt);
     if (player.iceBoostTimer > 0) player.iceBoostTimer = Math.max(0, player.iceBoostTimer - dt);
     if (player.rainbowTimer > 0) player.rainbowTimer = Math.max(0, player.rainbowTimer - dt);
+    if (player.iceShield && player.iceShieldTimer > 0) {
+      player.iceShieldTimer = Math.max(0, player.iceShieldTimer - dt);
+      if (player.iceShieldTimer <= 0) {
+        player.iceShield = false;
+        addPopup(player.x, player.y - 46, '보호막 종료', '#94a3b8');
+      }
+    }
     if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 28);
 
     // Check ice boost strips when on ground — each strip PERMANENTLY boosts run speed (+8%, max 18 stacks)!
@@ -3281,6 +3423,8 @@
       }
     }
     // In mid-air, keep exact horizontal inertia (player.vx unchanged!)
+    const prevX = player.x;
+    const prevInGap = isInGap(prevX);
     player.x += player.vx * dt;
 
     // Record player's own ghost replay frame every 0.12s (capped at 1400 frames)
@@ -3350,8 +3494,9 @@
         }
       }
 
-      // 2. Smooth cliff glide using real airtime-matched frontflips!
+      // 2. Smooth cliff glide using real FRONTFLIP_SPEED cap!
       if (!rampActive && world.drops) {
+        const refVxCliff = Math.max(200, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime));
         for (const d of world.drops) {
           if (gx >= d.startX && gx <= d.startX + 760) {
             const u = (gx - d.startX) / 760;
@@ -3359,8 +3504,14 @@
             if (dropArc > gDy) {
               gDy = dropArc;
               rampActive = true;
-              gAngle = baseSlopeA + u * Math.PI * 4; // Clean 2 frontflips at natural speed!
-              gLabel = '프런트 x2';
+              const estCliffT = 760 / refVxCliff;
+              const safeFrontFlips = Math.max(0, Math.floor((estCliffT * FRONTFLIP_SPEED) / (Math.PI * 2.0)));
+              if (safeFrontFlips >= 1) {
+                gAngle = baseSlopeA + u * Math.PI * 2 * Math.min(2, safeFrontFlips);
+                gLabel = safeFrontFlips >= 2 ? '프런트 x2' : '프런트';
+              } else {
+                gAngle = baseSlopeA;
+              }
             }
           }
         }
@@ -3476,12 +3627,23 @@
       const groundBelowNow = getBaseSlopeY(player.x);
       const heightBelowNow = groundBelowNow - player.y;
       // Only apply gentler cliff-glide gravity on REAL giant cliff drops (never on normal 2x/3x jump ramps!)
-      const isDeepDrop = heightBelowNow > 520 || (heightBelowNow > 180 && isOverCliffDrop(player.x));
+      const isDeepDrop = heightBelowNow > 180 && isOverCliffDrop(player.x);
       const baseMapGrav = getMapGrav();
       const effGrav = isDeepDrop ? baseMapGrav * 0.48 : baseMapGrav;
       player.vy += effGrav * dt;
       if (isDeepDrop && player.vy > 480) player.vy = 480;
       player.y += player.vy * dt;
+
+      // Swept gap exit check: exiting a gap below its far edge means you fell into it!
+      const nowInGap = isInGap(player.x);
+      if (prevInGap && !nowInGap && !finishSeq) {
+        const farEdgeY = getBaseSlopeY(prevInGap.x + prevInGap.w);
+        if (player.y > farEdgeY + 8) {
+          sfxFall();
+          endGame(false);
+          return;
+        }
+      }
 
       let spin = 0;
       if (input.left && !input.right) spin = -1;
@@ -3491,7 +3653,7 @@
         const flipSpeed = spin < 0 ? BACKFLIP_SPEED : FRONTFLIP_SPEED;
         const targetAngVel = spin * flipSpeed;
         player.angVel += (targetAngVel - player.angVel) * Math.min(1, dt * 11.0);
-        player.airFlipDir = spin;
+        if (player.airFlipsCount === 0) player.airFlipDir = spin;
       } else {
         player.angVel *= Math.max(0, 1 - FLIP_DAMPING * dt);
       }
@@ -3501,9 +3663,11 @@
         player.angle += dAngle;
         player.airAccumAngle += dAngle;
 
-        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 1.72));
+        const completedFlips = Math.floor(Math.abs(player.airAccumAngle) / (Math.PI * 2.0));
         if (completedFlips > player.airFlipsCount) {
           player.airFlipsCount = completedFlips;
+          // Lock flip direction from actual accumulated rotation (no last-second opposite tap cheat!)
+          player.airFlipDir = player.airAccumAngle < 0 ? -1 : 1;
           sfxFlip(completedFlips);
           spawnParticles(player.x, player.y - 18, 10, '#ffd93d', 150);
         }
@@ -3529,8 +3693,11 @@
 
         if (absRel > CLEAN_LAND_RAD) {
           // 거꾸로 착지 -> 하트 -1 (중간 감속 제거: 절반은 정상 착지, 절반은 HP 감소!)
-          takeDamage('거꾸로 착지!');
-        } else if (player.airFlipsCount > 0) {
+          if (!finishSeq) {
+            takeDamage('거꾸로 착지!');
+            if (runEnded) return;
+          }
+        } else if (player.airFlipsCount > 0 && !finishSeq) {
           // 제대로 착지 -> 콤보 증가 + 백(50)/프런트(100) 배율 적용 점수 획득!
           player.combo += 1;
           const mult = getComboMult();
@@ -3570,8 +3737,10 @@
       const py = player.y;
 
       if (!obs.hit && !obs.cleared) {
-        // Forgiving inset hitbox so grazing pixel edges never feels unfair
-        const horizOverlap = px > obs.x + 4 && px < obs.x + obs.w - 4;
+        // Swept horizontal overlap so fast speeds (e.g. 18 ice stacks) never tunnel through obstacles at 30fps!
+        const minX = Math.min(prevX, px);
+        const maxX = Math.max(prevX, px);
+        const horizOverlap = maxX > obs.x + 4 && minX < obs.x + obs.w - 4;
         if (obs.type === 'house' && horizOverlap) {
           const roofTopY = obsBaseY - obs.h;
           if (py >= roofTopY - 12 && py <= roofTopY + 18 && player.vy >= -40) {
@@ -3593,7 +3762,7 @@
             obs.minClearance = clearance;
           }
         }
-        if (horizOverlap && py > obsBaseY - obs.h + 16) {
+        if (horizOverlap && py > obsBaseY - obs.h + 16 && !finishSeq) {
           obs.hit = true;
           const names = {
             house: '집 충돌!',
@@ -3604,6 +3773,7 @@
             car: '차량 충돌!'
           };
           takeDamage(names[obs.type] || '장애물 충돌!');
+          if (runEnded) return;
         } else if (px > obs.x + obs.w + 14) {
           obs.cleared = true;
           if (!player.onGround || py < obsBaseY - 12) {
@@ -3643,7 +3813,7 @@
       }
     }
 
-    // Collect powerups: Ice Potion (1-hit shield) & Rainbow (10s 2x speed + invincible!)
+    // Collect powerups: Ice Potion (30s 1-hit shield, blinks last 10s) & Rainbow (5s 2x speed + invincible!)
     for (const pw of world.powerups) {
       if (pw.got) continue;
       const dx = player.x - pw.x;
@@ -3652,18 +3822,19 @@
         pw.got = true;
         if (pw.type === 'ice_potion') {
           player.iceShield = true;
+          player.iceShieldTimer = 30.0;
           sfxIce();
           haptic([30, 20, 40]);
           const meta = MAP_META[currentMapTheme] || MAP_META.snow;
-          addPopup(pw.x, pw.y - 26, `${meta.shieldName} 1회 무적`, '#8be9fd');
+          addPopup(pw.x, pw.y - 26, `${meta.shieldName} 30초!`, '#8be9fd');
           spawnParticles(pw.x, pw.y, 14, '#8be9fd', 150);
         } else {
-          player.rainbowTimer = 10.0;
+          player.rainbowTimer = 5.0;
           player.vx = Math.max(player.vx, BASE_SPEED[difficulty] * getSpeedMultiplier(elapsedTime) * 2.0);
           sfxClear();
           haptic([40, 20, 40, 20, 70]);
           const meta = MAP_META[currentMapTheme] || MAP_META.snow;
-          addPopup(pw.x, pw.y - 28, `${meta.rushName} 10초 무적`, '#ffd93d');
+          addPopup(pw.x, pw.y - 28, `${meta.rushName} 5초 무적`, '#ffd93d');
           spawnParticles(pw.x, pw.y, 20, '#ff6bff', 200);
         }
       }
@@ -3873,7 +4044,7 @@
           }
         }
         // Only show "이제 직접 해 보세요!" completion card during an ACTIVE tutorial (never in a real game!)
-        if (localStorage.getItem(TUT_STORAGE_KEY) !== '1' && tutFlags.roofShown && !tutFlags.doneCardShown && !tutActive) {
+        if (isTutorialRun && readStorage(TUT_STORAGE_KEY) !== '1' && tutFlags.roofShown && !tutFlags.doneCardShown && !tutActive) {
           const hPassed = world.obstacles.find((o) => o.type === 'house' && o.x + o.w + 180 < player.x);
           if (hPassed) {
             tutFlags.doneCardShown = true;
@@ -3883,9 +4054,7 @@
               '모든 조작을 익혔어요! 화면을 누르면 처음부터 실전 주행을 시작합니다.',
               null,
               () => {
-                localStorage.setItem(TUT_STORAGE_KEY, '1');
-                testMode = false;
-                startGame(difficulty, currentMapTheme);
+                finishTutorial();
               },
               null,
               false
@@ -3903,6 +4072,7 @@
     if (player.iceShield) {
       // Ice potion absorbs 1 hit!
       player.iceShield = false;
+      player.iceShieldTimer = 0;
       player.invuln = 1.0;
       sfxIce();
       haptic([30, 20, 40]);
@@ -4702,15 +4872,20 @@
     const flutter = Math.sin(animTick * 18) * 3;
     drawSkinCharacter(ctx, sk, flutter);
 
-    // Ice Shield Bubble when ice potion is active!
-    if (player.iceShield) {
-      ctx.strokeStyle = '#bae6fd';
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.25)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -30, 34, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+    // Ice Shield Bubble when ice potion is active (blinks faster & faster during last 10s!)
+    if (player.iceShield && player.iceShieldTimer > 0) {
+      const shouldBlink = player.iceShieldTimer <= 10;
+      const blinkHz = shouldBlink ? 2.0 + (10 - player.iceShieldTimer) * 0.9 : 0;
+      const visibleBubble = !shouldBlink || (Math.floor(animTick * blinkHz * 2) % 2 === 0);
+      if (visibleBubble) {
+        ctx.strokeStyle = shouldBlink && player.iceShieldTimer < 3 ? '#fda4af' : '#bae6fd';
+        ctx.fillStyle = shouldBlink && player.iceShieldTimer < 3 ? 'rgba(253, 164, 175, 0.25)' : 'rgba(125, 211, 252, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, -30, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
     // Rainbow Aura ring when rainbow rush is active!
     if (player.rainbowTimer > 0) {
@@ -4903,6 +5078,7 @@
       if (rel2 > Math.PI) rel2 -= Math.PI * 2;
       if (rel2 < -Math.PI) rel2 += Math.PI * 2;
       if (Math.abs(rel2) <= CLEAN_LAND_RAD * 0.72) {
+        player.angVel = 0;
         dismissLiveTutorialTip();
         paused = false;
         tutSlowTimer = 0.5;
