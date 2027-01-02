@@ -1687,7 +1687,9 @@
       diff,
       slopeRate: diff === 'easy' ? 0.21 : 0.25,
       finishX: COURSE_LENGTH[diff],
-      nextFeatureX: 7800,
+      nextFeatureX: 8400,
+      lastDropX: -99999,
+      noGapUntilX: 0,
       nextBgX: -220,
       idCounter: 1,
       gaps: [],
@@ -1721,28 +1723,28 @@
     world.ramps.push(r1);
     placeRampCoinArc(r1, r1.x + r1.w, getBaseSlopeY(r1.x + r1.w) - r1.h, startSpd * r1.speedBoost, r1.boost * getMapJumpScale());
 
-    const r2 = { id: world.idCounter++, x: 2220, w: 164, h: 58, tier: 2, boost: -765, speedBoost: 1.08, used: false };
+    const r2 = { id: world.idCounter++, x: 2220, w: 164, h: 58, tier: 2, boost: -980, speedBoost: 1.08, used: false };
     world.ramps.push(r2);
     placeRampCoinArc(r2, r2.x + r2.w, getBaseSlopeY(r2.x + r2.w) - r2.h, startSpd * 1.04 * r2.speedBoost, r2.boost * getMapJumpScale());
 
     world.gaps.push({
       id: world.idCounter++,
-      x: 3260,
+      x: 3820,
       w: 135,
       type: 'sinkhole',
       cleared: false
     });
 
     // Giant cliff teaching drop
-    world.drops.push({ startX: 4220, amount: 460 });
+    world.drops.push({ startX: 4780, amount: 460 });
     world.dropOffset += 460;
 
     // Friendly early Ice Shield well AFTER giant cliff landing slope
     world.powerups.push({
       id: world.idCounter++,
       type: 'ice_potion',
-      x: 6150,
-      y: getBaseSlopeY(6150) - 34,
+      x: 6700,
+      y: getBaseSlopeY(6700) - 34,
       got: false
     });
 
@@ -1750,7 +1752,7 @@
     world.obstacles.push({
       id: world.idCounter++,
       type: 'house',
-      x: 6950,
+      x: 7500,
       w: 96,
       h: 62,
       hit: false,
@@ -1875,13 +1877,13 @@
           tier = 3;
           rampW = diff === 'easy' ? 190 : 176;
           rampH = diff === 'easy' ? 76 : 82;
-          boost = -820;
+          boost = -1080;
           speedBoost = 1.14;
         } else if (tierRoll > 0.58) {
           tier = 2;
           rampW = diff === 'easy' ? 162 : 150;
           rampH = diff === 'easy' ? 58 : 64;
-          boost = -675;
+          boost = -950;
           speedBoost = 1.09;
         }
         const rampObj = { id: world.idCounter++, x: cursor, w: rampW, h: rampH, tier, boost, speedBoost, used: false };
@@ -1896,7 +1898,7 @@
 
         // (1-heart one-coin mode: mid-course heart pickups removed)
 
-        if (Math.random() < (diff === 'easy' ? 0.44 : 0.66)) {
+        if (cursor >= (world.noGapUntilX || 0) && Math.random() < (diff === 'easy' ? 0.44 : 0.66)) {
           const gapW = (diff === 'easy' ? 110 : 140) + tier * 38 + Math.random() * 35;
           const gapTypes = ['crevasse', 'sinkhole', 'hotspring', 'icelake'];
           const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
@@ -1907,21 +1909,25 @@
           world.nextFeatureX = launchX + landingDist * 1.25 + safeRunway * 0.80 + Math.random() * 180;
         }
       } else if (roll < 0.42) {
-        const isBigCliff = Math.random() < 0.36;
+        const canBigCliff = (cursor - (world.lastDropX || -99999)) > Math.max(3600, estVx * 7.0);
+        const isBigCliff = canBigCliff && Math.random() < 0.36;
         if (isBigCliff) {
           // Massive alpine cliff drop (~980-1260px drop, 2-3s floaty fall with full wide-angle zoom!)
           const amount = 980 + Math.random() * 280;
           const dropX = cursor + 60;
           world.drops.push({ startX: dropX, amount });
+          world.lastDropX = dropX;
           // Guide coins down the epic drop so player feels the scale
           for (let ci = 1; ci <= 5; ci++) {
             const cx = dropX + ci * 130;
             const cy = getBaseSlopeY(dropX - 10) + ci * 110;
             world.coins.push({ id: world.idCounter++, x: cx, y: cy, got: false });
           }
-          // Huge clear landing slope after a giant cliff drop!
-          world.nextFeatureX = dropX + Math.max(1250, estVx * 3.1);
-        } else {
+          // Huge guaranteed clear flat landing slope after a giant cliff drop (no back-to-back cliffs or landing pits!)
+          const fallDist = Math.max(1850, estVx * (diff === 'easy' ? 4.4 : 4.2));
+          world.nextFeatureX = dropX + fallDist + safeRunway * 0.65;
+          world.noGapUntilX = world.nextFeatureX + Math.max(1400, estVx * 2.8);
+        } else if (cursor >= (world.noGapUntilX || 0)) {
           const gapW = diff === 'easy'
             ? 92 + Math.random() * 34
             : 118 + Math.random() * 46;
@@ -1929,6 +1935,13 @@
           const gType = gapTypes[Math.floor(Math.random() * gapTypes.length)];
           world.gaps.push({ id: world.idCounter++, x: cursor, w: gapW, type: gType, cleared: false });
           world.nextFeatureX = cursor + gapW + safeRunway + Math.random() * 180;
+        } else {
+          // Safe recovery zone after giant cliff: skip gap and place a simple coin line instead
+          for (let ci = 0; ci < 3; ci++) {
+            const cx = cursor + ci * 72;
+            world.coins.push({ id: world.idCounter++, x: cx, y: getBaseSlopeY(cx) - 34, got: false });
+          }
+          world.nextFeatureX = cursor + Math.max(420, estVx * 1.1);
         }
       } else {
         // Varied obstacle roster: rudolph sled, gift stack, snowman, tree, car, rideable house!
