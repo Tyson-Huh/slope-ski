@@ -2058,6 +2058,43 @@
   }
 
   // --- Start / End ---
+  // Keep screen awake during gameplay (Screen Wake Lock API)
+  let wakeLockSentinel = null;
+  let wakeLockRequesting = false;
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    if (wakeLockSentinel || wakeLockRequesting) return;
+    wakeLockRequesting = true;
+    try {
+      const s = await navigator.wakeLock.request('screen');
+      wakeLockSentinel = s;
+      s.addEventListener('release', () => {
+        if (wakeLockSentinel === s) wakeLockSentinel = null;
+      });
+    } catch (e) {
+      // Ignore permission or low-power denials silently
+    } finally {
+      wakeLockRequesting = false;
+    }
+  }
+  function releaseWakeLock() {
+    const s = wakeLockSentinel;
+    wakeLockSentinel = null;
+    if (s) {
+      try { s.release(); } catch (e) {}
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state === 'playing' && !paused) {
+      requestWakeLock();
+    } else if (document.visibilityState !== 'visible') {
+      wakeLockSentinel = null;
+    }
+  });
+  window.addEventListener('pointerdown', () => {
+    if (state === 'playing' && !paused) requestWakeLock();
+  }, { passive: true });
+
   function startGame(diff, forcedMapTheme) {
     ensureAudio();
     difficulty = diff;
@@ -2176,6 +2213,7 @@
     }
 
     state = 'playing';
+    requestWakeLock();
     titleScreen.classList.add('hidden');
     gameoverScreen.classList.add('hidden');
     hud.classList.remove('hidden');
@@ -2185,7 +2223,7 @@
     hudDiff.className = diff === 'easy' ? 'hud-badge' : 'hud-badge normal';
     updateHUD();
 
-    // First-time interactive tutorial (center jump -> left backflip -> right frontflip)
+      // First-time interactive tutorial (center jump -> left backflip -> right frontflip)
     if (!testMode && localStorage.getItem(TUT_STORAGE_KEY) !== '1') {
       tutFlags = { introDone: false, obsShown: false, r1Shown: false, r2Shown: false, gapShown: false, cliffShown: false, landShown: false, itemShown: false, roofShown: false, doneCardShown: false };
       startTutorialIntro();
@@ -2348,6 +2386,7 @@
     tutSlowTimer = 0;
     paused = false;
     state = 'gameover';
+    releaseWakeLock();
     bgmStep = 0;
     if (soundOn) startBGM();
     else stopBGM();
@@ -2964,6 +3003,7 @@
   }
   btnHome.addEventListener('click', () => {
     state = 'title';
+    releaseWakeLock();
     testMode = false;
     finishSeq = null;
     gameoverScreen.classList.add('hidden');
@@ -3063,6 +3103,8 @@
   function setPaused(val) {
     if (state !== 'playing') return;
     paused = val;
+    if (paused) releaseWakeLock();
+    else if (state === 'playing') requestWakeLock();
     if (pauseScreen) pauseScreen.classList.toggle('hidden', !paused);
     if (btnPause) btnPause.textContent = paused ? '▶' : '❚❚';
   }
@@ -3075,6 +3117,7 @@
       testMode = false;
       finishSeq = null;
       state = 'title';
+      releaseWakeLock();
       pauseScreen.classList.add('hidden');
       hud.classList.add('hidden');
       titleScreen.classList.remove('hidden');
